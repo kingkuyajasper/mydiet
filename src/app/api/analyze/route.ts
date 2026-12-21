@@ -28,7 +28,14 @@ Rules:
 - Return valid JSON only, no markdown fences or commentary.`;
 
 function parseModelJson(raw:string){
- const clean=raw.trim().replace(/^\`\`\`(?:json)?\\s*/i,'').replace(/\\s*\`\`\`$/,'');
+ const fence=String.fromCharCode(96).repeat(3);
+ let clean=raw.trim();
+ if(clean.startsWith(fence)){
+  clean=clean.slice(fence.length);
+  if(clean.toLowerCase().startsWith('json'))clean=clean.slice(4);
+  clean=clean.trim();
+  if(clean.endsWith(fence))clean=clean.slice(0,-fence.length).trim();
+ }
  return JSON.parse(clean);
 }
 function retryDelay(attempt:number){return Math.round(700*Math.pow(2,attempt)+Math.random()*300);}
@@ -75,9 +82,7 @@ export async function POST(request:Request){
     if(!RETRYABLE.has(response.status))return NextResponse.json({error:`OpenAI rejected the request (${response.status}): ${lastMessage}`,retryable:false},{status:502});
    }catch(error){
     lastStatus=504;
-    if(error instanceof Error&&error.name!=='TimeoutError'&&error.name!=='AbortError'){
-     lastStatus=502;
-    }
+    if(error instanceof Error&&error.name!=='TimeoutError'&&error.name!=='AbortError')lastStatus=502;
    }
    if(attempt<2){
     const delay=retryDelay(attempt);
