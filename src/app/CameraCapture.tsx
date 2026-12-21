@@ -92,6 +92,7 @@ export default function CameraCapture({onCapture,onLibrary}:CameraCaptureProps){
     const video=videoRef.current;
     if(!video||!video.videoWidth||!video.videoHeight){
       captureLock.current=false;
+      holdRef.current.fired=false;
       setMessage('The camera is not ready yet. Keep the preview open and try again.');
       setProgress(0);
       return;
@@ -114,6 +115,7 @@ export default function CameraCapture({onCapture,onLibrary}:CameraCaptureProps){
       setProgress(0);
       await onCapture(file);
     }catch(error){
+      holdRef.current.fired=false;
       setMessage(error instanceof Error?error.message:'Photo capture failed. Try again.');
       setProgress(0);
     }finally{
