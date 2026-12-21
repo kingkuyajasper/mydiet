@@ -1,23 +1,46 @@
-# MyDiet
+# SPARTAN / MyDiet
 
-Camera-first meal logging with AI-assisted food identification and traceable nutrition data.
+Camera-first AI-assisted meal logging. The current application is a Next.js App Router project in `src/`.
 
-MyDiet analyzes a meal photo to suggest visible foods and portion cues, resolves selected foods against nutrition reference data, and lets the user review and correct the result before saving.
+## Current stack
 
-## Integrity first
+- Next.js, React and TypeScript
+- Server-side OpenAI vision analysis through `/api/analyze`
+- Deterministic nutrition totals and macro-consistency checks
+- Optional USDA FoodData Central enrichment
+- Browser IndexedDB for local meal history
 
-- Photos do not provide exact food weights.
-- Model estimates, user-entered quantities, and reference-derived nutrition are clearly distinguished.
-- Uncertainty and unmatched foods are surfaced rather than hidden.
-- Nutrition calculations retain source and serving basis.
+Supabase cloud persistence, account authentication, Gemini provider integration and cross-device sync are not currently implemented. See [Architecture](docs/ARCHITECTURE.md) for the verified baseline and explicit gaps.
 
-## Architecture and delivery
+## Local development
 
-- [Architecture](docs/ARCHITECTURE.md)
-- [Execution plan](docs/EXECUTION_PLAN.md)
+Requirements: Node.js 24 (matching the Vercel project runtime) and npm.
 
-## Planned stack
+```bash
+cd src
+npm install
+cp .env.example .env.local
+npm run dev
+```
 
-Expo / React Native / TypeScript, Supabase, Gemini Vision (server-side), USDA FoodData Central, and GitHub Actions.
+Set `OPENAI_API_KEY` in `.env.local` for local analysis. Optional model configuration uses `OPENAI_MODEL`; optional USDA enrichment uses `USDA_API_KEY`. Never commit `.env.local` or secret values.
 
-Implementation is staged. See the execution plan for phase exit criteria.
+## Verification
+
+```bash
+cd src
+npm test
+npx tsc --noEmit
+npm run build
+```
+
+The repository currently does not contain a committed npm lockfile. Until one is generated and reviewed, `npm install` is not a fully reproducible dependency install.
+
+## Source control
+
+- Canonical branch: `main`
+- Work through feature branches and pull requests.
+- Vercel previews are not production acceptance.
+- Do not promote to production until automated checks, real photo-analysis verification and physical iPhone acceptance pass.
+
+See [Source Control Rules](SOURCE_CONTROL.md), [Recovery Status](RECOVERY_STATUS.md), and [Execution Plan](docs/EXECUTION_PLAN.md).
