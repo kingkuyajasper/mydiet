@@ -24,7 +24,7 @@ Rules:
 - Return valid JSON only, no markdown fences or commentary.`;
 
 function parseModelJson(raw:string){
- const clean=raw.trim().replace(/^```(?:json)?\\s*/i,'').replace(/\\s*```$/,'');
+ const clean=raw.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
  return JSON.parse(clean);
 }
 function retryDelay(attempt:number){return Math.round(700*Math.pow(2,attempt)+Math.random()*300);}
