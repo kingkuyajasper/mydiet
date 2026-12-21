@@ -36,7 +36,7 @@ This record separates code delivered from controls that require an approved iden
 
 - `src/lib/request-guards.mjs` and declaration: file-signature checks, MIME consistency, bounded best-effort rate limiter and client key extraction.
 - `src/lib/analysis-contract.mjs` and declaration: runtime client-side guard for the current analysis response.
-- `src/lib/composition.mjs` and declaration: validated model-coordinate pins and contain-fit coordinate mapper.
+- `src/lib/composition.mjs` and declaration: validated model-coordinate pins and contain-fit coordinate mapper, now consumed by `src/app/FoodAnnotationOverlay.tsx` in the actual results screen.
 - `src/tests/request-guards.test.mjs`
 - `src/tests/analysis-contract.test.mjs`
 - `src/tests/composition.test.mjs`
@@ -48,6 +48,7 @@ Existing source updates:
 - `src/app/api/analyze/route.ts`
 - `src/app/page.tsx`
 - `src/app/CameraCapture.tsx`
+- `src/app/FoodAnnotationOverlay.tsx`
 - `src/app/globals.css`
 - `src/lib/composition.ts`
 - `src/lib/db.ts`
@@ -75,9 +76,20 @@ The required production sequence is:
 - Vercel environment listing showed OPENAI_API_KEY on Production and Preview, USDA_API_KEY on Preview only, and Gemini variables which are not referenced by the current Next.js analysis route.
 - No sensitive values were decrypted, copied to Git or changed for Production.
 
-## Verification still required
+## Verification completed — 2026-12-21
 
-- Vercel preview build and canonical GitHub Actions workflow run for the updated PR head. Unit/build tests: 28 passed, 0 failed, 1 optional URL smoke test skipped when `MYDIET_BASE_URL` was unset. The deployed preview was separately checked: home HTTP 200 and `/api/status` HTTP 200; AI model `gpt-4.1-mini` available. USDA reference is not configured in the preview runtime.
-- Optional HTTP smoke test against the ready preview.
+- Branch rebased onto current `main`: zero commits behind, one hardening commit ahead.
+- Vercel preview deployment: `dpl_5XyfdEM9q8M6caipaoWCnJsUKniK`, READY, commit `08fab7c8c4442c07c8614d9ad3ec0feb80ca7802`.
+- Vercel build: Next.js compile passed, TypeScript passed, production build completed.
+- Automated test output: 29 tests total; 28 passed, 0 failed, 1 skipped. The skipped test is the optional deployed-URL smoke test when `MYDIET_BASE_URL` is not set.
+- GitHub Actions canonical CI run #13: completed successfully (install, tests, TypeScript and production build).
+- Manual deployed HTTP checks: homepage HTTP 200; `/api/status` HTTP 200; `GET /api/analyze` HTTP 405 as expected for a POST-only analysis endpoint.
+- Preview status: `aiConfigured=true`, model `gpt-4.1-mini`, `modelAvailable=true`; `nutritionReferenceConfigured=false`. USDA fallback tests pass, but the preview runtime does not currently have the reference key available.
+- Pull request #13 remains draft and unmerged. Production branch and production environment remain unchanged.
+
+## Remaining release acceptance
+
 - Physical iPhone permission, capture, early-release cancellation, track-ended recovery, real photo inference and save/reload.
-- Authentication, durable rate limiting and Supabase/RLS remain explicit release blockers, not completed tasks.
+- Live `POST /api/analyze` with a real meal photo and verification of the returned nutrition result; this was not executed by the HTTP GET smoke check.
+- Authentication, durable distributed rate limiting, account ownership and Supabase/RLS remain release blockers, not completed tasks.
+- Visual inspection at 320/375/390/430 px and screen-reader acceptance remain device/browser QA items.
