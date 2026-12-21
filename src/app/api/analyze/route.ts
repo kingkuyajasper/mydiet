@@ -10,12 +10,11 @@ export const runtime='nodejs';
 export const maxDuration=60;
 const MAX_BYTES=4*1024*1024;
 const PROVIDER_ATTEMPTS=2;
-const PROVIDER_TIMEOUT_MS=45_000;
+const PROVIDER_TIMEOUT_MS=25_000;
 const MAX_REQUEST_BYTES=MAX_BYTES+64*1024;
 // Per-instance abuse guard only. Durable rate limiting and authentication are still required before public launch.
 const rateLimiter=createMemoryRateLimiter({limit:10,windowMs:60_000,maxKeys:2_000});
 const MODEL=(process.env.OPENAI_MODEL||'gpt-4.1-mini').trim();
-const RETRYABLE=new Set([429,500,502,503,504]);
 const prompt=`You are a careful food-composition estimation system. Analyze only foods visibly supported by the photograph.
 
 Return one JSON object matching this exact shape:
