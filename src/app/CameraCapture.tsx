@@ -2,6 +2,7 @@
 
 import {useEffect,useRef,useState} from 'react';
 import type {KeyboardEvent as ReactKeyboardEvent,PointerEvent as ReactPointerEvent} from 'react';
+import {createCameraRequestGate,stopMediaStream} from '@/lib/camera-session.mjs';
 
 type CameraCaptureProps={
   onCapture:(file:File)=>void|Promise<void>;
@@ -18,22 +19,34 @@ export default function CameraCapture({onCapture,onLibrary}:CameraCaptureProps){
   const videoRef=useRef<HTMLVideoElement>(null);
   const holdRef=useRef({startedAt:0,frame:0,active:false,fired:false});
   const captureLock=useRef(false);
+  const requestGateRef=useRef(createCameraRequestGate());
+  const mountedRef=useRef(true);
 
-  const cancelHold=()=>{
+  const cancelHold=(updateProgress=true)=>{
     const hold=holdRef.current;
     if(!hold.active)return;
     hold.active=false;
     cancelAnimationFrame(hold.frame);
-    setProgress(0);
+    if(updateProgress)setProgress(0);
   };
+
+  useEffect(()=>{
+    mountedRef.current=true;
+    return ()=>{
+      mountedRef.current=false;
+      requestGateRef.current.invalidate();
+    };
+  },[]);
 
   useEffect(()=>{
     const video=videoRef.current;
     if(!stream||!video)return;
     video.srcObject=stream;
-    video.play().catch(()=>setMessage('The camera preview could not start. Retry camera access.'));
+    video.play().catch(()=>{
+      if(mountedRef.current)setMessage('The camera preview could not start. Retry camera access.');
+    });
     return ()=>{
-      stream.getTracks().forEach(track=>track.stop());
+      stopMediaStream(stream);
       if(video.srcObject===stream)video.srcObject=null;
     };
   },[stream]);
@@ -46,6 +59,7 @@ export default function CameraCapture({onCapture,onLibrary}:CameraCaptureProps){
       holdRef.current.active=false;
       cancelAnimationFrame(holdRef.current.frame);
       setProgress(0);
+      requestGateRef.current.invalidate();
       setMode('unavailable');
       setMessage('The camera connection ended. Re-enable camera access or choose a photo instead.');
       setStream(null);
@@ -58,9 +72,10 @@ export default function CameraCapture({onCapture,onLibrary}:CameraCaptureProps){
     const onBlur=()=>cancelHold();
     const onVisibility=()=>{
       if(!document.hidden)return;
+      requestGateRef.current.invalidate();
       cancelHold();
       setStream(current=>{
-        current?.getTracks().forEach(track=>track.stop());
+        stopMediaStream(current);
         return null;
       });
       setMode('permission');
@@ -71,7 +86,8 @@ export default function CameraCapture({onCapture,onLibrary}:CameraCaptureProps){
     return ()=>{
       window.removeEventListener('blur',onBlur);
       document.removeEventListener('visibilitychange',onVisibility);
-      cancelHold();
+      requestGateRef.current.invalidate();
+      cancelHold(false);
     };
   },[]);
 
@@ -82,15 +98,21 @@ export default function CameraCapture({onCapture,onLibrary}:CameraCaptureProps){
       setMessage('Camera access requires a supported browser and a secure HTTPS connection. You can choose a photo instead.');
       return;
     }
+    const requestId=requestGateRef.current.begin();
     setMode('starting');
     try{
       const next=await navigator.mediaDevices.getUserMedia({
         audio:false,
         video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}
       });
+      if(!mountedRef.current||!requestGateRef.current.isCurrent(requestId)||document.hidden){
+        stopMediaStream(next);
+        return;
+      }
       setStream(next);
       setMode('live');
     }catch(error){
+      if(!mountedRef.current||!requestGateRef.current.isCurrent(requestId))return;
       const name=error instanceof Error?error.name:'';
       if(name==='NotAllowedError'||name==='PermissionDeniedError'||name==='SecurityError'){
         setMode('denied');
@@ -124,7 +146,7 @@ export default function CameraCapture({onCapture,onLibrary}:CameraCaptureProps){
       if(!blob)throw new Error('The camera could not create a photo. Try again.');
       const file=new File([blob],'meal-photo.jpg',{type:'image/jpeg',lastModified:Date.now()});
       setStream(current=>{
-        current?.getTracks().forEach(track=>track.stop());
+        stopMediaStream(current);
         return null;
       });
       setMode('permission');
