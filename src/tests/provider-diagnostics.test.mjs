@@ -13,7 +13,10 @@ test('classifies credentials, permissions, model and provider capacity',()=>{
   assert.equal(classifyProviderFailure(404,{}).category,'model_unavailable');
   assert.equal(classifyProviderFailure(503,{}).category,'provider_unavailable');
 });
-test('classifies timeout and network exceptions without exposing arbitrary object data',()=>{
+test('classifies timeout and network exceptions without retaining raw messages',()=>{
   assert.equal(classifyNetworkFailure(Object.assign(new Error('timed out'),{name:'TimeoutError'})).category,'provider_timeout');
-  assert.equal(classifyNetworkFailure(Object.assign(new Error('socket hang up'),{code:'ECONNRESET'})).category,'network_error');
+  const result=classifyNetworkFailure(Object.assign(new Error('socket hang up'),{code:'ECONNRESET'}));
+  assert.equal(result.category,'network_error');
+  assert.equal(result.errorCode,'ECONNRESET');
+  assert.equal('errorMessage' in result,false);
 });
