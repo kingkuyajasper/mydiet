@@ -3,6 +3,7 @@ import type {SavedMeal} from './types';
 const DB_NAME = 'spartan-local';
 const STORE_NAME = 'meals';
 const DB_VERSION = 1;
+const MAX_IN_MEMORY_MEALS = 30;
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -59,12 +60,30 @@ function runTransaction<T>(
   }));
 }
 
+/**
+ * Read history incrementally instead of getAll(). Saved photo data URLs can be
+ * several megabytes each; materializing every historical photo during app
+ * startup caused avoidable memory pressure on mobile Safari.
+ *
+ * Keep only recent meal metadata in memory and leave the original records
+ * untouched in IndexedDB. Photos remain stored and are not deleted.
+ */
 export async function listMeals(): Promise<SavedMeal[]> {
   return runTransaction<SavedMeal[]>('readonly', (store, setResult) => {
-    const request = store.getAll();
+    const recent: SavedMeal[] = [];
+    const request = store.openCursor();
     request.onsuccess = () => {
-      const meals = (request.result as SavedMeal[]) ?? [];
-      setResult(meals.sort((a,b) => b.createdAt.localeCompare(a.createdAt)));
+      const cursor = request.result;
+      if (cursor) {
+        const meal = cursor.value as SavedMeal;
+        const {photo: _storedPhoto, ...metadata} = meal;
+        recent.push({...metadata, photo: ''} as SavedMeal);
+        recent.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        if (recent.length > MAX_IN_MEMORY_MEALS) recent.length = MAX_IN_MEMORY_MEALS;
+        cursor.continue();
+      } else {
+        setResult(recent);
+      }
     };
   });
 }
