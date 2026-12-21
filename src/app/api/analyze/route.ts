@@ -1,6 +1,6 @@
 import {NextResponse} from 'next/server';
 import {analysisSchema} from '@/lib/schema';
-import {calculateTotals} from '@/lib/nutrition-core.mjs';
+import {assessMealMacroConsistency,calculateTotals} from '@/lib/nutrition-core.mjs';
 
 export const runtime='nodejs';
 export const maxDuration=60;
@@ -10,13 +10,14 @@ const RETRYABLE=new Set([429,500,502,503,504]);
 const prompt=`You are a careful food-composition estimation system. Analyze only foods visibly supported by the photograph.
 
 Return one JSON object matching this exact shape:
-{"mealName":"short descriptive name","items":[{"id":"short unique string","name":"specific visible food","category":"protein|vegetable|fruit|grain|dairy|fat|other","estimatedWeightGrams":number,"estimatedServing":"plain-language estimate","cookingMethod":"method or null","nutrition":{"calories":number,"proteinGrams":number,"carbohydrateGrams":number,"fatGrams":number},"foodConfidence":number,"portionConfidence":number,"assumptions":["brief explicit assumption"],"boundingBox":null}],"assumptions":["overall assumptions"],"uncertainties":["specific uncertainty"],"nutritionBasis":"brief basis for estimates"}
+{"mealName":"short descriptive name","items":[{"id":"short unique string","name":"specific visible food","category":"protein|vegetable|fruit|grain|dairy|fat|other","estimatedWeightGrams":number,"estimatedServing":"plain-language estimate","cookingMethod":"method or null","nutrition":{"calories":number,"proteinGrams":number,"carbohydrateGrams":number,"fatGrams":number},"foodConfidence":number,"portionConfidence":number,"assumptions":["brief explicit assumption"],"boundingBox":{"x":0.1,"y":0.1,"width":0.2,"height":0.2} or null}],"assumptions":["overall assumptions"],"uncertainties":["specific uncertainty"],"nutritionBasis":"brief basis for estimates"}
 
 Rules:
 - Identify only distinct, visibly supported edible items. Never invent ingredients, sauces, oils, toppings, drinks, or hidden components.
 - A photograph cannot establish exact weight. Estimate a rounded edible weight from visible scale and typical serving references; state portion uncertainty.
 - Nutrition values correspond to the estimated weight for each item, not per 100 g unless the estimate is 100 g.
 - Keep calories and macros reasonably consistent with 4 kcal/g protein, 4 kcal/g carbohydrate, and 9 kcal/g fat. Explain material differences when fiber or food-specific factors matter.
+- boundingBox is normalized to the original image: x/y are the top-left point; width/height are the region size, each from 0 to 1. Return a box only when the food boundary is clearly visible and location is reliable. Otherwise return null. Never invent or guess annotation coordinates.
 - Distinguish cooked vs raw only when visually supportable. State assumptions when uncertain.
 - Avoid false precision: calories to nearest 5 or 10; macros to nearest 0.5 g; weights rounded sensibly.
 - Use lower confidence and explicit uncertainties when ingredients, preparation, scale, or portions are obscured.
@@ -84,10 +85,26 @@ export async function POST(request:Request){
   const items=checked.data.items.map((item,index)=>({...item,id:item.id||`food-${index+1}`,source:'ai-estimate' as const}));
   if(!items.length)return NextResponse.json({error:'No clearly identifiable food was found. Try a closer photo with better lighting.',uncertainties:checked.data.uncertainties},{status:422});
   const totals=calculateTotals(items);
-  return NextResponse.json({...checked.data,items,totals,createdAt:new Date().toISOString(),model:MODEL},{headers:{'Cache-Control':'no-store'}});
+  const nutritionValidation=assessMealMacroConsistency(items);
+  const nutritionWarnings=nutritionValidation.items
+    .filter(item=>item.status==='review')
+    .map(item=>item.name+': reported calories differ from the 4/4/9 macro cross-check by '+Math.abs(item.differenceKcal)+' kcal. Values were retained without automatic correction.');
+  if(nutritionValidation.total.status==='review'){
+    nutritionWarnings.push('Meal total: reported calories differ from the 4/4/9 macro cross-check by '+Math.abs(nutritionValidation.total.differenceKcal)+' kcal. Values were retained without automatic correction.');
+  }
+  return NextResponse.json({
+    ...checked.data,
+    items,
+    totals,
+    nutritionValidation,
+    uncertainties:[...checked.data.uncertainties,...nutritionWarnings].slice(0,24),
+    nutritionBasis:'AI visual estimate; no external nutritional reference was queried.',
+    createdAt:new Date().toISOString(),
+    model:MODEL
+  },{headers:{'Cache-Control':'no-store'}});
  }catch(error){
   const message=error instanceof Error?error.message:'Unexpected analysis error.';
-  const timedOut=message.toLowerCase().includes('timeout');
+  const timedOut=message.toLowerCase().includes('timeout')||(error instanceof Error&&error.name==='AbortError');
   return NextResponse.json({error:timedOut?'Analysis timed out after retrying. Your photo is still selected; try again shortly.':message,retryable:timedOut},{status:timedOut?504:500});
  }
 }
