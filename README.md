@@ -14,11 +14,11 @@ Supabase cloud persistence, account authentication, Gemini provider integration 
 
 ## Local development
 
-Requirements: Node.js 24 (matching the Vercel project runtime) and npm.
+Requirements: Node.js 24 and npm.
 
 ```bash
 cd src
-npm install
+npm ci
 cp .env.example .env.local
 npm run dev
 ```
@@ -29,17 +29,19 @@ Set `OPENAI_API_KEY` in `.env.local` for local analysis. Optional model configur
 
 ```bash
 cd src
+npm ci
 npm test
 npx tsc --noEmit
 npm run build
 ```
 
-The repository currently does not contain a committed npm lockfile. Until one is generated and reviewed, `npm install` is not a fully reproducible dependency install.
+`src/package-lock.json` is committed. Use `npm ci` to install the exact reviewed dependency tree; do not regenerate the lockfile during normal builds.
 
 ## Source control
 
 - Canonical branch: `main`
 - Work through feature branches and pull requests.
+- GitHub Actions runs tests, TypeScript and the production build using the committed lockfile.
 - Vercel previews are not production acceptance.
 - Do not promote to production until automated checks, real photo-analysis verification and physical iPhone acceptance pass.
 
