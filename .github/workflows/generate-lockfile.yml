@@ -1,0 +1,27 @@
+name: Generate npm lockfile artifact
+
+on:
+  push:
+    branches: [chore/generate-lockfile]
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Generate lockfile without running package scripts
+        working-directory: src
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Upload lockfile artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: spartan-package-lock
+          path: src/package-lock.json
+          if-no-files-found: error
+          retention-days: 2
