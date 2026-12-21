@@ -3,7 +3,7 @@
 **Branch:** `engineering/hardening-20`  
 **Base:** current `main`  
 **Audit date:** 2026-12-21  
-**Production:** unchanged by this branch
+**Production:** PR #13 merged the hardening code into `main`; Vercel production deployment is READY. Production secret values were not changed.
 
 This record separates code delivered from controls that require an approved identity/database architecture or physical-device testing.
 
@@ -78,14 +78,14 @@ The required production sequence is:
 
 ## Verification completed — 2026-12-21
 
-- Branch rebased onto current `main`: zero commits behind, one hardening commit ahead.
-- Vercel preview deployment: `dpl_5XyfdEM9q8M6caipaoWCnJsUKniK`, READY, commit `08fab7c8c4442c07c8614d9ad3ec0feb80ca7802`.
-- Vercel build: Next.js compile passed, TypeScript passed, production build completed.
-- Automated test output: 29 tests total; 28 passed, 0 failed, 1 skipped. The skipped test is the optional deployed-URL smoke test when `MYDIET_BASE_URL` is not set.
-- GitHub Actions canonical CI run #13: completed successfully (install, tests, TypeScript and production build).
-- Manual deployed HTTP checks: homepage HTTP 200; `/api/status` HTTP 200; `GET /api/analyze` HTTP 405 as expected for a POST-only analysis endpoint.
-- Preview status: `aiConfigured=true`, model `gpt-4.1-mini`, `modelAvailable=true`; `nutritionReferenceConfigured=false`. USDA fallback tests pass, but the preview runtime does not currently have the reference key available.
-- Pull request #13 remains draft and unmerged. Production branch and production environment remain unchanged.
+- Engineering hardening PR #13 merged into `main` at merge commit `f03adf8c3ca514c688f29e287aeabb62b44d31dd`.
+- Production Vercel deployment `dpl_79kcTug1WmVHVGbj5iH1oy6XEwmc` is READY on that merge commit.
+- Vercel preview build for the hardening branch completed READY; Next.js compilation and TypeScript passed.
+- Automated suite: 29 tests total; 28 passed, 0 failed, 1 optional deployed-URL smoke test skipped because `MYDIET_BASE_URL` was not supplied to CI.
+- GitHub Actions canonical CI run #15 for the merge commit completed successfully, including locked dependency install, unit tests, TypeScript and production build.
+- Live production HTTP checks: homepage HTTP 200; `/api/status` HTTP 200; `GET /api/analyze` HTTP 405 as expected for the POST-only endpoint.
+- Production status: `aiConfigured=true`, model `gpt-4.1-mini`, `modelAvailable=true`; `nutritionReferenceConfigured=false`. USDA fallback tests pass, but USDA reference enrichment is not configured in the production runtime.
+- No production secret/environment values were changed. The production code deployment occurred through the merged PR.
 
 ## Remaining release acceptance
 
