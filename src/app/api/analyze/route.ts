@@ -8,6 +8,8 @@ export const maxDuration=60;
 const MAX_BYTES=4*1024*1024;
 const MODEL=(process.env.OPENAI_MODEL||'gpt-4.1-mini').trim();
 const RETRYABLE=new Set([429,500,502,503,504]);
+const ANALYSIS_BUDGET_MS=45_000;
+const MAX_PROVIDER_ATTEMPT_MS=13_000;
 const prompt=`You are a careful food-composition estimation system. Analyze only foods visibly supported by the photograph.
 
 Return one JSON object matching this exact shape:
@@ -26,11 +28,11 @@ Rules:
 - Return valid JSON only, no markdown fences or commentary.`;
 
 function parseModelJson(raw:string){
- const clean=raw.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
+ const clean=raw.trim().replace(/^\`\`\`(?:json)?\\s*/i,'').replace(/\\s*\`\`\`$/,'');
  return JSON.parse(clean);
 }
 function retryDelay(attempt:number){return Math.round(700*Math.pow(2,attempt)+Math.random()*300);}
-async function requestOpenAI(key:string,mime:string,base64:string){
+async function requestOpenAI(key:string,mime:string,base64:string,timeoutMs:number){
  return fetch('https://api.openai.com/v1/responses',{
   method:'POST',
   headers:{'Content-Type':'application/json','Authorization':`Bearer ${key}`},
@@ -44,7 +46,7 @@ async function requestOpenAI(key:string,mime:string,base64:string){
    temperature:0.1,
    max_output_tokens:5000
   }),
-  signal:AbortSignal.timeout(45000)
+  signal:AbortSignal.timeout(timeoutMs)
  });
 }
 export async function POST(request:Request){
@@ -60,22 +62,30 @@ export async function POST(request:Request){
   const base64=Buffer.from(await image.arrayBuffer()).toString('base64');
   let response:Response|undefined;
   let lastStatus=503;
-  let lastMessage='OpenAI is temporarily unavailable.';
+  const deadline=Date.now()+ANALYSIS_BUDGET_MS;
   for(let attempt=0;attempt<3;attempt++){
+   const remaining=deadline-Date.now();
+   if(remaining<=1000)break;
    try{
-    response=await requestOpenAI(key,mime,base64);
+    response=await requestOpenAI(key,mime,base64,Math.min(MAX_PROVIDER_ATTEMPT_MS,remaining-750));
     if(response.ok)break;
     const payload=await response.json().catch(()=>null);
     lastStatus=response.status;
-    lastMessage=payload?.error?.message||'The nutrition model rejected the request.';
+    const lastMessage=payload?.error?.message||'The nutrition model rejected the request.';
     if(!RETRYABLE.has(response.status))return NextResponse.json({error:`OpenAI rejected the request (${response.status}): ${lastMessage}`,retryable:false},{status:502});
    }catch(error){
     lastStatus=504;
-    lastMessage=error instanceof Error&&error.name==='TimeoutError'?'The model request timed out.':'The OpenAI service could not be reached.';
+    if(error instanceof Error&&error.name!=='TimeoutError'&&error.name!=='AbortError'){
+     lastStatus=502;
+    }
    }
-   if(attempt<2)await new Promise(resolve=>setTimeout(resolve,retryDelay(attempt)));
+   if(attempt<2){
+    const delay=retryDelay(attempt);
+    if(Date.now()+delay+1000>=deadline)break;
+    await new Promise(resolve=>setTimeout(resolve,delay));
+   }
   }
-  if(!response?.ok)return NextResponse.json({error:'OpenAI is temporarily overloaded or unreachable. Automatic retries were attempted. Your photo is still selected; wait briefly and try again.',retryable:true,providerStatus:lastStatus},{status:503,headers:{'Retry-After':'3','Cache-Control':'no-store'}});
+  if(!response?.ok)return NextResponse.json({error:'OpenAI is temporarily overloaded or unreachable. Automatic retries were attempted within the function time budget. Your photo is still selected; wait briefly and try again.',retryable:true,providerStatus:lastStatus},{status:503,headers:{'Retry-After':'3','Cache-Control':'no-store'}});
   const payload=await response.json().catch(()=>null);
   const raw=payload?.output?.flatMap((item:{content?:Array<{type?:string;text?:string}>})=>item.content||[]).filter((part:{type?:string})=>part.type==='output_text').map((part:{text?:string})=>part.text||'').join('').trim();
   if(!raw)return NextResponse.json({error:'OpenAI returned no analysis. Try a clearer photo.',retryable:true,model:MODEL},{status:502});
