@@ -5,7 +5,7 @@ import {calculateTotals} from '@/lib/nutrition-core.mjs';
 export const runtime='nodejs';
 export const maxDuration=60;
 const MAX_BYTES=4*1024*1024;
-const FALLBACK_MODELS=['gemini-2.5-flash','gemini-2.5-flash-lite'];
+const FALLBACK_MODELS=['gemini-3.5-flash-lite','gemini-3.5-flash'];
 const RETRYABLE=new Set([429,500,502,503,504]);
 const prompt=`You are a careful food-composition estimation system. Analyze only foods visibly supported by the photograph.
 
@@ -51,8 +51,8 @@ export async function POST(request:Request){
   const mime=image.type.toLowerCase();
   if(!['image/jpeg','image/png','image/webp'].includes(mime))return NextResponse.json({error:'Use a JPEG, PNG, or WebP photo.'},{status:415});
   const bytes=Buffer.from(await image.arrayBuffer());
-  const configured=(process.env.GEMINI_MODEL||'gemini-2.5-flash').trim();
-  const models=[...new Set([configured,...FALLBACK_MODELS])];
+  const configured=(process.env.GEMINI_MODEL||'gemini-3.5-flash-lite').trim();
+  const models=[...new Set([configured,...FALLBACK_MODELS])].filter(model=>!['gemini-2.5-flash','gemini-2.5-flash-lite'].includes(model));
   const base64=bytes.toString('base64');
   let lastStatus=503;
   let lastMessage='Gemini is temporarily busy. Please try again shortly.';
