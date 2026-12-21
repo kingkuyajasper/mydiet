@@ -119,7 +119,7 @@ jobs:
             page.on('pageerror', error => pageErrors.push(error.message));
             page.on('crash', () => { crashed = true; });
             page.on('requestfailed', request => {
-              if (/\\.(js|css)(?:\\?|$)/.test(request.url())) failedAssets.push({ url: request.url(), error: request.failure()?.errorText });
+              if (/\.(js|css)(?:\?|$)/.test(request.url())) failedAssets.push({ url: request.url(), error: request.failure()?.errorText });
             });
             const response = await page.goto('http://127.0.0.1:3000/', { waitUntil: 'domcontentloaded', timeout: 45000 });
             await page.waitForSelector('main.camera-shell', { timeout: 20000 });
