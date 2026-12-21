@@ -1,81 +1,74 @@
-# MyDiet Architecture
+# MyDiet / SPARTAN Architecture
 
-Status: Proposed foundation
-Repository: kingkuyajasper/mydiet
-Branch: spartan/mydiet-foundation
+Status: Current implementation documented; future architecture decisions remain open.
+Canonical repository: `kingkuyajasper/mydiet`
+Canonical branch: `main`
 
 ## Product objective
 
-MyDiet is a camera-first meal logging application. A user photographs or selects a meal, receives an AI-assisted identification of visible foods, reviews portion assumptions and nutrition matches, corrects uncertain fields, and saves a traceable meal record.
+SPARTAN is a camera-first meal logging application. A user captures or selects a meal photo, receives an AI-assisted identification of visible foods, reviews estimated portions and nutrition, corrects uncertain fields, and saves a meal.
 
-The photo is evidence for food identification and visible portion cues. It is not a reliable scale. The system must never present an exact food weight as measured from an ordinary photograph.
+A photograph is evidence for visible food identification and portion cues. It is not a scale. Never present a photo-derived weight as measured or exact.
 
-## Architecture
+## Current implementation (verified in repository)
 
-- **Mobile:** Expo + React Native + TypeScript, using Expo Router.
-- **Backend:** Supabase Auth, PostgreSQL, private Storage, Row Level Security, and Edge Functions.
-- **Vision:** Gemini Vision called only from a server-side Edge Function.
-- **Nutrition reference:** USDA FoodData Central, with source identifiers and serving basis retained.
-- **CI:** GitHub Actions for type checks, linting, tests, and build validation.
+- **Application:** Next.js App Router, React and TypeScript under `src/`.
+- **Capture:** Browser camera component in `src/app/CameraCapture.tsx`; capture and library-selected images use the existing `/api/analyze` flow.
+- **Analysis API:** `src/app/api/analyze/route.ts`, server-side OpenAI API integration. The configured model is selected by `OPENAI_MODEL`, defaulting to `gpt-4.1-mini`.
+- **Status API:** `src/app/api/status/route.ts`.
+- **Nutrition validation:** deterministic calculations and macro-consistency checks in `src/lib/nutrition-core.mjs`.
+- **Nutrition reference enrichment:** optional USDA FoodData Central matching in `src/lib/usda.mjs`. Unmatched items remain labeled as AI estimates; a USDA match is not guaranteed.
+- **Persistence:** browser IndexedDB in `src/lib/db.ts`. This is device/browser-local storage, not cloud synchronization.
+- **Tests:** Node test runner under `src/tests/`.
 
-The client handles capture, upload, review, correction, and history. It does not hold Gemini or USDA secrets and does not calculate authoritative nutrient totals from unvalidated model prose.
+The repository's `src/package.json` is the application package manifest. The project currently has no committed npm lockfile; dependency installation is therefore not yet fully reproducible.
 
-## Meal analysis workflow
+## Current analysis flow
 
-1. User captures a photo or selects one from the library.
-2. Client validates file type and size, then uploads to a private user-scoped storage path.
-3. Client requests analysis through an authenticated Edge Function.
-4. Edge Function verifies the user and image ownership, then calls Gemini with a strict structured-output contract.
-5. Vision response returns candidate foods, visible evidence, preparation cues, and portion descriptions or ranges only where supportable. It must mark ambiguity and abstain when uncertain.
-6. Nutrition resolver maps each candidate to USDA FoodData Central records. Candidate matches and source identifiers are retained; weak matches are surfaced for user selection.
-7. Deterministic server-side calculations derive nutrients from selected reference records and an explicit serving quantity/basis. Unknown quantities remain unknown or visibly estimated; no fabricated gram values.
-8. Client presents a review screen showing food, quantity basis, confidence/uncertainty, source, and calculated nutrients.
-9. User edits or confirms the analysis before saving the meal.
-10. Saved records retain provenance and the analysis version so historical results are not silently rewritten.
+1. The user grants camera access through an explicit action or selects an image from the photo library.
+2. The client passes the captured image into the existing photo preparation and `/api/analyze` path.
+3. The server validates the request and invokes the configured OpenAI vision model using a server-side secret.
+4. The response is validated against the shared analysis schema.
+5. Nutrition calculations and macro-consistency checks run deterministically. Optional USDA enrichment may replace an estimate only when a sufficiently confident match with required nutrient data is available.
+6. The user reviews and may adjust estimated portions and nutrition before saving.
+7. Saved meals are stored in IndexedDB on the current browser/device.
 
-## Core data model
+## Explicitly not implemented / not verified
 
-- `profiles`: user preferences and app profile metadata.
-- `meals`: owner, image path, meal timestamp, status, and analysis version.
-- `meal_items`: food candidate/selected food, USDA reference, serving quantity and unit, estimation flag, nutrient snapshot, and provenance.
-- `analysis_runs`: model/provider, prompt/schema version, structured output, warnings, timestamps, and processing status.
+The following are future work, not current capabilities:
 
-Use UUID primary keys, foreign keys, timestamps, and explicit ownership relationships. Store nutrient values with units and source/serving basis. Avoid storing unnecessary sensitive data.
+- Supabase Auth, PostgreSQL persistence, private object storage, RLS, or cross-device synchronization.
+- Gemini as the active vision provider.
+- An Expo / React Native mobile client.
+- Guaranteed USDA matches for every food.
+- Server-side account-linked meal history.
+- Jessica's complete M01–M12 design and motion handoff.
+- End-to-end physical iPhone acceptance testing of permission, capture, analysis, editing and persistence.
 
-## Security requirements
+Do not describe proposed architecture as deployed functionality. Any provider or persistence migration requires a separate reviewed change with tests and rollback.
 
-- Keep Gemini and USDA credentials in server-side secrets only.
-- Require authenticated requests and verify ownership of every meal and storage object.
-- Apply RLS to all user-owned tables.
-- Use private storage with short-lived signed access where needed.
-- Validate input size, MIME type, structured model output, and numeric ranges.
-- Apply request throttling and cost controls.
-- Do not log API keys, raw authorization headers, or unnecessary meal imagery.
-- Do not expose service-role credentials to the mobile client.
+## Nutrition integrity requirements
 
-## Reliability and integrity rules
+- Never claim an ordinary photograph establishes an exact food weight.
+- Label photo-derived quantities and nutrition as estimates.
+- Preserve the distinction between model estimates, user edits, and reference-backed values.
+- Retain USDA FDC identifiers, descriptions, match scores, nutrient values and serving basis when a match is used.
+- Do not silently replace an unmatched item with an invented database reference.
+- Surface uncertainty, weak matches, missing quantities and provider failures.
+- Derive displayed totals from item-level values using deterministic calculations.
+- Keep the 4/4/9 check as a plausibility check, not a replacement for food-specific nutrient data.
+- Preserve historical meal values; do not silently recalculate saved records after prompt or reference changes.
 
-- Never infer exact food weights from pixels.
-- Clearly label model estimates, user-entered values, and database-derived values.
-- Preserve source IDs, serving basis, units, model/prompt/schema version, and timestamps.
-- Show uncertainty and unmatched foods instead of fabricating precision.
-- Require user review before committing uncertain analysis.
-- Keep calculations deterministic and testable.
-- Do not silently recompute historical meals when reference data or prompts change.
-- MyDiet provides nutrition information, not medical diagnosis or treatment advice.
+## Security and reliability
 
-## Initial API boundary
+- Keep provider and USDA keys server-side in Vercel environment variables.
+- Never commit `.env`, API keys, service-role keys, access tokens or production data.
+- Validate uploaded media type and size, structured model output and numeric ranges.
+- Apply timeouts and bounded retries to external calls.
+- Do not log secrets, authorization headers or unnecessary meal imagery.
+- Provide explicit error, retry, cancellation and unavailable states.
+- Never simulate analysis progress or success that the backend has not supplied.
 
-The first server endpoint should accept a meal identifier or owned image reference, not arbitrary untrusted storage paths. It returns a versioned analysis object with:
-- `schema_version`
-- `foods[]` candidate label and evidence
-- `portion_estimate` with explicit unit, range, and estimation flag when available
-- `nutrition_match_candidates[]` with USDA identifiers
-- `warnings[]` and uncertainty reasons
-- `status` for complete, needs_review, or unable_to_analyze
+## Architecture decision gate
 
-The mobile app must validate this response against a shared schema before rendering it.
-
-## Architectural decision
-
-Start with a modular monolith: one Expo client and a small set of Supabase Edge Functions. Avoid premature microservices, duplicated business logic, or client-side provider orchestration. Extract services only when measured scale or operational constraints justify it.
+The current supported baseline remains Next.js + OpenAI + optional USDA enrichment + IndexedDB. Before adopting Supabase or changing vision providers, document the product requirement, migration sequence, data model, security controls, rollback plan and acceptance tests. Do not scaffold a parallel Expo app or replace working components as part of routine UI integration.

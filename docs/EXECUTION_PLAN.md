@@ -1,102 +1,94 @@
-# MyDiet Execution Plan
+# MyDiet / SPARTAN Execution Plan
 
-Status: Initial implementation sequence
-Canonical repository: kingkuyajasper/mydiet
+Status: Active delivery plan for the existing Next.js application.
+Canonical repository: `kingkuyajasper/mydiet`
+Canonical branch: `main`
+
+## Team ownership
+
+- **Product owner:** sets priorities, approves product/design decisions and authorizes production releases.
+- **Engineering lead (Joseph):** owns repository integrity, architecture, API/backend integration, CI, reviews, deployment and engineering documentation.
+- **Design lead (Jessica):** owns implementation-ready UI, motion assets, interaction contracts, responsive states and design QA handoff.
+- **Independent QA:** owns acceptance/regression verification when a named reviewer is assigned and has access. No QA owner is assumed until confirmed.
+
+Engineering owns moving approved design assets into the app. Product owner is not responsible for copying files, resolving branches or wiring components.
+
+## Source-control workflow
+
+1. `main` is the canonical source of truth.
+2. All work starts from an up-to-date `main` feature branch.
+3. Every change has one accountable owner, scope, acceptance criteria and dependencies.
+4. Review the diff and run tests, type checks and production build before opening/updating a PR.
+5. PRs target `main`; no direct commits to `main` for application changes.
+6. Preview deployments are for review only. Production is promoted only after acceptance.
+7. Keep the last known-good production deployment available for rollback.
+8. Never commit secrets, customer data or unapproved design files.
+
+## Current implementation baseline
+
+The application is Next.js App Router / React / TypeScript in `src/`. It uses the existing camera capture flow, server-side OpenAI analysis route, deterministic nutrition calculations, optional USDA matching and browser IndexedDB persistence. It is not currently an Expo app, does not use Gemini as its active provider, and does not have Supabase-backed authentication or cloud meal storage.
 
 ## Delivery sequence
 
-### P0 — Repository and environment baseline
-- Confirm repository ownership, branch protections, current tree, and available secrets without exposing secret values.
-- Establish package manager, Node/runtime version, formatting, linting, TypeScript, and test conventions.
-- Add contribution guidance and environment-variable templates containing names only.
-- Define shared schemas and acceptance criteria before implementing AI calls.
+### P0 — Repository and CI hardening
+- Confirm `main`, project root and Vercel Git connection.
+- Commit a package-manager lockfile and pin the Node/npm toolchain.
+- Add GitHub Actions for dependency install, tests, TypeScript and production build.
+- Reconcile architecture, recovery and source-control documentation with actual code.
+- Add contribution and pull-request acceptance rules.
 
-**Exit criteria:** reproducible local setup, clean baseline checks, documented environment contract, no secrets in Git.
+**Exit criteria:** reproducible dependency install, CI checks green, current architecture documented, no secrets in Git.
 
-### P1 — Mobile application shell
-- Scaffold Expo + React Native + TypeScript + Expo Router.
-- Implement camera-first home screen, camera permission states, image picker fallback, capture preview, and upload progress/error states.
-- Add shared UI primitives and navigation without coupling screens to AI providers.
+### P1 — Design handoff
+- Receive Jessica's complete v1.1 package, editable sources, previews, manifest and interaction contracts.
+- Verify every M01–M12 asset, state, timing, cancellation and reduced-motion behavior.
+- Resolve the M02 timing discrepancy against the actual source.
+- Confirm M05 uses real model-provided coordinates; sample geometry remains illustrative.
+- Verify M06 is an analysis loader, not the separate three-second camera capture control.
 
-**Exit criteria:** app launches on iOS; camera and library selection work; invalid media and permission denial are handled.
+**Exit criteria:** complete source package and evidence; every asset maps to a real application state/event. Missing design assets are blockers, not grounds to fabricate replacements.
 
-### P2 — Supabase foundation
-- Add schema migrations for profiles, meals, meal_items, and analysis_runs.
-- Add RLS policies and private storage rules.
-- Implement authenticated upload and ownership-checked meal creation.
-- Add integration tests for cross-user access denial.
+### P2 — Engineering integration
+- Map approved design components onto the existing Next.js architecture.
+- Preserve the existing camera, image preparation, API route, nutrition logic and persistence unless a reviewed change requires otherwise.
+- Integrate one component at a time behind existing state and data contracts.
+- Add component tests and responsive/accessibility checks.
 
-**Exit criteria:** users can securely create and retrieve only their own meal records and images.
+**Exit criteria:** approved design integrated without duplicate camera, upload, analysis or persistence pipelines.
 
-### P3 — Vision analysis
-- Add a server-side Gemini Edge Function.
-- Use a versioned structured-output schema and strict validation.
-- Return candidate foods, visual evidence, ambiguity, and portion cues without claiming exact weights from photographs.
-- Add timeout, retry, rate-limit, and provider-failure behavior.
+### P3 — Nutrition integrity
+- Test ingredient-level schema validation, numeric bounds, total reconciliation and portion edits.
+- Keep photo-derived weights explicitly approximate; never claim measured precision.
+- Verify USDA match provenance and fallback behavior.
+- Add fixtures for mixed dishes, sauces, occlusion, multiple portions and ambiguous foods.
+- Report model/provider uncertainty rather than manufacturing confidence.
 
-**Exit criteria:** valid structured output or explicit abstention; no provider secret in client bundle; malformed output rejected.
+**Exit criteria:** deterministic totals, visible assumptions and uncertainty, traceable reference matches, and no fabricated weights.
 
-### P4 — Nutrition resolution
-- Integrate USDA FoodData Central through the server.
-- Resolve food candidates to source records and expose match alternatives.
-- Calculate nutrient totals deterministically from selected records and explicit serving basis.
-- Preserve source IDs, units, and provenance.
+### P4 — Persistence and provider architecture decision
+- Decide whether account-based cloud sync is required now.
+- If approved, design Supabase Auth, schema, RLS, private storage, migration and rollback before implementation.
+- Decide any vision-provider change separately; current code uses OpenAI.
+- Keep credentials server-side and verify provider availability through real requests.
 
-**Exit criteria:** calculations have unit tests; unresolved foods remain unresolved rather than receiving invented values.
+**Exit criteria:** approved architecture decision and security tests; no parallel or half-migrated persistence path.
 
-### P5 — Review and save
-- Build editable food/portion review UI.
-- Visually distinguish model estimates, user corrections, and reference-derived nutrition.
-- Save only after user confirmation and retain analysis version/provenance.
+### P5 — End-to-end QA
+- Test permission granted/denied, camera unavailable, photo-library fallback, capture hold/cancel, duplicate prevention, background interruption and retry.
+- Test image upload, analysis success/failure/timeout, schema rejection, USDA match/no-match/unavailable, portion editing, macro totals and save/history.
+- Test iPhone Safari viewport, touch and lifecycle behavior on a physical device.
+- Record test image provenance, outputs, latency and failures without exposing private data.
 
-**Exit criteria:** user can correct candidates and quantities before saving; saved result is reproducible from stored inputs.
+**Exit criteria:** automated checks pass and physical-device acceptance is signed off by a named reviewer.
 
-### P6 — History and quality
-- Add meal history and detail views.
-- Build evaluation fixtures covering mixed dishes, occlusion, sauces, multiple portions, and visually ambiguous foods.
-- Benchmark identification, portion-estimation calibration, nutrition matching, latency, and failure rates.
-- Add regression tests for critical integrity rules.
+### P6 — Release readiness
+- Verify production environment variable names and scopes without disclosing values.
+- Confirm the deployment was built from the approved `main` commit.
+- Inspect runtime logs and errors; smoke-test homepage and API.
+- Record deployment URL, commit SHA, test report and rollback target.
 
-**Exit criteria:** measured quality report with known limitations; no unsupported precision; critical tests pass.
+**Exit criteria:** product owner authorizes release after evidence is attached. A READY preview is not a production acceptance result.
 
-### P7 — Release readiness
-- Verify privacy/security posture, cost controls, crash/error handling, accessibility, and iOS build.
-- Document deployment, rollback, incident handling, and data deletion.
-- Run end-to-end smoke tests on supported devices.
+## Task definition of done
 
-**Exit criteria:** release checklist signed off; no critical security or data-integrity defects.
-
-## Issue breakdown
-
-| ID | Work item | Depends on |
-|---|---|---|
-| MD-001 | Repo conventions, CI, env contract | P0 |
-| MD-002 | Expo app shell and navigation | MD-001 |
-| MD-003 | Camera, picker, preview, upload UX | MD-002 |
-| MD-004 | Supabase schema, RLS, private storage | MD-001 |
-| MD-005 | Authenticated meal upload API | MD-004 |
-| MD-006 | Gemini structured vision function | MD-005 |
-| MD-007 | USDA lookup and deterministic nutrient engine | MD-006 |
-| MD-008 | Review, correction, and save flow | MD-007 |
-| MD-009 | History and quality benchmark suite | MD-008 |
-| MD-010 | Release hardening and deployment runbook | MD-009 |
-
-## Definition of done
-
-A feature is not complete merely because the UI renders. It must include:
-- typed inputs and outputs with validation;
-- appropriate unit/integration tests;
-- loading, empty, permission-denied, and failure states;
-- secure handling of user data and secrets;
-- traceable sources and uncertainty where nutrition claims are shown;
-- no regressions in existing behavior;
-- documented setup and verification steps.
-
-## Critical product acceptance rules
-
-1. A photograph never becomes an exact measured weight by assumption.
-2. Every nutrition total has an explicit serving quantity and reference basis.
-3. Uncertain visual identification and weak database matches are surfaced.
-4. User corrections are preserved and distinguishable from model suggestions.
-5. Historical records are not silently rewritten by later model or data changes.
-6. No API secret is committed or bundled into the mobile app.
+Each task must have one owner, explicit dependencies, acceptance criteria and evidence. A feature is not done because a screenshot looks correct or a build compiles. It must pass the relevant tests, preserve existing behavior, handle failure states, protect secrets and document any remaining limitation.
