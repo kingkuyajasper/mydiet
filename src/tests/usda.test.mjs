@@ -83,7 +83,7 @@ test('USDA enrichment rejects missing identifiers and non-numeric nutrient value
 
 test('USDA enrichment preserves healthy matches when one lookup fails',async()=>{
   const original=globalThis.fetch;
-  const rice={...baseItem,id:'food-2',name:'white rice',estimatedWeightGrams:100};
+  const rice={...baseItem,id:'food-2',name:'white rice',cookingMethod:null,estimatedWeightGrams:100};
   globalThis.fetch=async(_url,options)=>{
     const query=JSON.parse(options.body).query;
     if(query.includes('chicken'))return new Response('upstream error',{status:503});
