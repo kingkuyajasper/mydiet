@@ -21,8 +21,8 @@ test('handles zero prior weight safely',()=>{
 test('flags material calorie-to-macro discrepancies without changing values',()=>{
   const nutrition={calories:500,proteinGrams:10,carbohydrateGrams:10,fatGrams:10};
   const check=assessMacroConsistency(nutrition);
-  assert.equal(check.macroEnergyKcal,130);
-  assert.equal(check.differenceKcal,370);
+  assert.equal(check.macroEnergyKcal,170);
+  assert.equal(check.differenceKcal,330);
   assert.equal(check.status,'review');
   assert.equal(nutrition.calories,500);
 });
