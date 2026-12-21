@@ -45,7 +45,7 @@ jobs:
 
   webkit-launch:
     name: iPhone-sized WebKit compatibility proxy (not physical iOS Safari)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
       run:
