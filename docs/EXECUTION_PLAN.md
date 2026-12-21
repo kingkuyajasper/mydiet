@@ -1,6 +1,6 @@
 # MyDiet / SPARTAN Execution Plan
 
-Status: P0 repository and CI baseline implemented; P1 design handoff is the active dependency.
+Status: P0 repository/CI hardening complete; P1 design handoff is the active dependency.
 Canonical repository: `kingkuyajasper/mydiet`
 Canonical branch: `main`
 
@@ -26,33 +26,34 @@ Engineering owns moving approved design assets into the app. Product owner is no
 
 ## Current implementation baseline
 
-The application is Next.js App Router / React / TypeScript in `src/`. It uses the existing camera capture flow, server-side OpenAI analysis route, deterministic nutrition calculations, optional USDA matching and browser IndexedDB persistence. It is not currently an Expo app, does not use Gemini as its active provider, and does not have Supabase-backed authentication or cloud meal storage.
+The application is Next.js App Router / React / TypeScript in `src/`. It uses camera capture, OpenAI vision analysis, request guards, client response validation, model-coordinate annotation, deterministic nutrition calculations, optional USDA matching and browser IndexedDB persistence. It is not currently an Expo app, does not use Gemini as its active provider, and does not have Supabase-backed authentication or cloud meal storage.
 
 ## Delivery sequence
 
-### P0 — Repository and CI hardening <complete after lockfile PR passes>
+### P0 — Repository and CI hardening <complete>
 
 - Confirmed `main`, application root `src/` and Vercel Git connection.
 - Added and reviewed `src/package-lock.json` generated with Node.js 24 / npm 11.21.3.
 - Canonical GitHub Actions workflow uses `npm ci`, unit tests, TypeScript and production build.
 - Reconciled README, architecture, recovery and source-control documentation with the as-built application.
 - Added a pull-request acceptance template.
+- Merged engineering hardening through PR #13 and verified the Production deployment.
 
 **Exit criteria:** clean `npm ci` install, CI checks green, current architecture documented, no secrets in Git.
 
-### P1 — Design handoff
+### P1 — Design handoff (blocked on Jessica's delivery)
 
 - Receive Jessica's complete v1.1 package, editable sources, previews, manifest and interaction contracts.
 - Verify every M01–M12 asset, state, timing, cancellation and reduced-motion behavior.
 - Resolve the M02 timing discrepancy against the actual source.
-- Confirm M05 uses real model-provided coordinates; sample geometry remains illustrative.
+- Confirm M05 uses real model-provided coordinates; the engineering annotation mapper is now implemented.
 - Verify M06 is an analysis loader, not the separate three-second camera capture control.
 
 **Exit criteria:** complete source package and evidence; every asset maps to a real application state/event. Missing design assets are blockers, not grounds to fabricate replacements.
 
-### P2 — Engineering integration
+### P2 — Engineering design integration
 
-- Map approved design components onto the existing Next.js architecture.
+- Map Jessica's approved design components onto the existing Next.js architecture.
 - Preserve the existing camera, image preparation, API route, nutrition logic and persistence unless a reviewed change requires otherwise.
 - Integrate one component at a time behind existing state and data contracts.
 - Add component tests and responsive/accessibility checks.
