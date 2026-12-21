@@ -39,6 +39,22 @@ export default function CameraCapture({onCapture,onLibrary}:CameraCaptureProps){
   },[stream]);
 
   useEffect(()=>{
+    if(!stream)return;
+    const tracks=stream.getVideoTracks();
+    const onEnded=()=>{
+      if(mode!=='live')return;
+      holdRef.current.active=false;
+      cancelAnimationFrame(holdRef.current.frame);
+      setProgress(0);
+      setMode('unavailable');
+      setMessage('The camera connection ended. Re-enable camera access or choose a photo instead.');
+      setStream(null);
+    };
+    tracks.forEach(track=>track.addEventListener('ended',onEnded));
+    return ()=>tracks.forEach(track=>track.removeEventListener('ended',onEnded));
+  },[stream,mode]);
+
+  useEffect(()=>{
     const onBlur=()=>cancelHold();
     const onVisibility=()=>{
       if(!document.hidden)return;
@@ -114,6 +130,7 @@ export default function CameraCapture({onCapture,onLibrary}:CameraCaptureProps){
       setMode('permission');
       setProgress(0);
       await onCapture(file);
+      holdRef.current.fired=false;
     }catch(error){
       holdRef.current.fired=false;
       setMessage(error instanceof Error?error.message:'Photo capture failed. Try again.');
