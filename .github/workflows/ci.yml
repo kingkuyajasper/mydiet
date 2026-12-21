@@ -28,11 +28,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
+          cache: npm
+          cache-dependency-path: src/package-lock.json
 
-      # A lockfile is not yet committed. Use npm install temporarily;
-      # switch to npm ci as soon as package-lock.json is added and reviewed.
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
 
       - name: Run unit tests
         run: npm test
