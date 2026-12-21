@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {assessMacroConsistency,assessMealMacroConsistency,calculateTotals,scaleNutrition} from '../lib/nutrition-core.mjs';
+import {scoreFdcMatch} from '../lib/usda.mjs';
 
 test('sums item-level nutrients deterministically',()=>{
   assert.deepEqual(calculateTotals([
@@ -41,4 +42,8 @@ test('rechecks item and meal totals after portion edits',()=>{
   assert.equal(result.items.length,2);
   assert.equal(result.total.reportedCalories,365);
   assert.ok(['within-tolerance','review'].includes(result.total.status));
+});
+test('matches specific USDA food descriptions without accepting unrelated foods',()=>{
+  assert.ok(scoreFdcMatch('chicken breast','Chicken, broilers or fryers, breast, meat only, cooked, roasted')>=0.65);
+  assert.ok(scoreFdcMatch('fried rice','Rice, white, long-grain, regular, cooked')<0.65);
 });

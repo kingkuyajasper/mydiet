@@ -1,6 +1,7 @@
 import {NextResponse} from 'next/server';
 import {analysisSchema} from '@/lib/schema';
 import {assessMealMacroConsistency,calculateTotals} from '@/lib/nutrition-core.mjs';
+import {enrichFoodItemsWithUsda} from '@/lib/usda.mjs';
 
 export const runtime='nodejs';
 export const maxDuration=60;
@@ -82,10 +83,15 @@ export async function POST(request:Request){
   try{parsed=parseModelJson(raw);}catch{return NextResponse.json({error:'OpenAI returned malformed nutrition data. Retry the photo.',retryable:true,model:MODEL},{status:502});}
   const checked=analysisSchema.safeParse(parsed);
   if(!checked.success)return NextResponse.json({error:'The nutrition response did not pass validation. Retry with a clearer photo.',details:checked.error.issues.slice(0,4).map(i=>i.message),retryable:true,model:MODEL},{status:502});
-  const items=checked.data.items.map((item,index)=>({...item,id:item.id||`food-${index+1}`,source:'ai-estimate' as const}));
-  if(!items.length)return NextResponse.json({error:'No clearly identifiable food was found. Try a closer photo with better lighting.',uncertainties:checked.data.uncertainties},{status:422});
+  const baseItems=checked.data.items.map((item,index)=>({...item,id:item.id||`food-${index+1}`,source:'ai-estimate' as const}));
+  if(!baseItems.length)return NextResponse.json({error:'No clearly identifiable food was found. Try a closer photo with better lighting.',uncertainties:checked.data.uncertainties},{status:422});
+  const referenceResult=await enrichFoodItemsWithUsda(baseItems,process.env.USDA_API_KEY);
+  const items=referenceResult.items;
   const totals=calculateTotals(items);
   const nutritionValidation=assessMealMacroConsistency(items);
+  const referenceWarnings=referenceResult.status==='not-configured'?[]:items
+    .filter(item=>item.source==='ai-estimate')
+    .map(item=>item.name+': no sufficiently confident USDA reference match; AI estimate retained.');
   const nutritionWarnings=nutritionValidation.items
     .filter(item=>item.status==='review')
     .map(item=>item.name+': reported calories differ from the 4/4/9 macro cross-check by '+Math.abs(item.differenceKcal)+' kcal. Values were retained without automatic correction.');
@@ -97,8 +103,15 @@ export async function POST(request:Request){
     items,
     totals,
     nutritionValidation,
-    uncertainties:[...checked.data.uncertainties,...nutritionWarnings].slice(0,24),
-    nutritionBasis:'AI visual estimate; no external nutritional reference was queried.',
+    nutritionReference:{provider:'USDA FoodData Central',status:referenceResult.status,matchedCount:referenceResult.matchedCount,skippedCount:referenceResult.skippedCount},
+    uncertainties:[...checked.data.uncertainties,...referenceWarnings,...nutritionWarnings].slice(0,24),
+    nutritionBasis:referenceResult.matchedCount>0
+      ? 'USDA FoodData Central normalized '+referenceResult.matchedCount+' food item(s). Unmatched foods remain AI estimates; all portion weights remain visual estimates.'
+      : referenceResult.status==='not-configured'
+        ? 'AI visual estimate; USDA FoodData Central is not configured.'
+        : referenceResult.status==='unavailable'
+          ? 'USDA FoodData Central was unavailable; AI visual estimates were retained.'
+          : 'AI visual estimate; no sufficiently confident USDA reference match was found.',
     createdAt:new Date().toISOString(),
     model:MODEL
   },{headers:{'Cache-Control':'no-store'}});
