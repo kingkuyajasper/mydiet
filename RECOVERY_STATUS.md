@@ -7,7 +7,7 @@ Vercel project: `spartan`
 
 ## Current repository state
 
-The earlier README-only recovery statement is stale. The current `main` branch contains a recovered Next.js application under `src/`, project documentation under `docs/`, recovery/source-control notes, and nutrition tests.
+The earlier README-only recovery statement is stale. The current `main` branch contains the recovered Next.js application under `src/`, project documentation under `docs/`, recovery/source-control notes, a committed npm lockfile and nutrition tests.
 
 Verified source files include:
 - `src/app/page.tsx`
@@ -22,29 +22,39 @@ Verified source files include:
 - `src/lib/db.ts`
 - `src/tests/nutrition.test.mjs`
 - `src/package.json`
+- `src/package-lock.json`
 
-The app uses Next.js App Router, server-side OpenAI vision analysis, optional USDA FoodData Central enrichment, deterministic macro calculations, and browser IndexedDB persistence.
+The app uses Next.js App Router, server-side OpenAI vision analysis, optional USDA FoodData Central enrichment, deterministic macro calculations and browser IndexedDB persistence.
 
-## Current branch and deployment observations
+## Source control and CI
 
 - GitHub default branch is `main`.
-- The `spartan` Vercel project is associated with GitHub repository `kingkuyajasper/mydiet`; the most recently inspected deployment was sourced from `design/mydiet-m01-m06`, commit `35f5fe3ff33d641880d3ba9e3a97fc56a456b50f`.
-- That deployment is READY but is a preview deployment (`target: null`), not proof that the current `main` commit is live in production.
-- Vercel project details reported `live: false`; production status and custom-domain behavior must be verified separately.
-- A Vercel preview for the design-preparation PR reported successful build, TypeScript and 13 tests. This is not physical iPhone QA and does not make the PR production-ready.
+- The Vercel `spartan` project is associated with GitHub repository `kingkuyajasper/mydiet`.
+- `.github/workflows/ci.yml` is the canonical CI workflow.
+- CI installs with `npm ci` using the committed Node 24/npm lockfile, then runs unit tests, TypeScript and the Next.js production build.
+- A temporary lockfile-generation workflow was used once and is removed in this change.
+- The pull-request template is at `.github/pull_request_template.md`.
+
+The lockfile was generated on GitHub Actions with Node 24 / npm 11.21.3. This PR verifies that a clean `npm ci` install, tests, TypeScript and build all pass before the change is merged.
+
+## Deployment observations
+
+- The `spartan` Vercel project is Git-linked to this repository.
+- The most recently inspected production deployment before the lockfile work was READY for main commit `c14ca6f2dc578b901409ead30dddf59b5aafbf5e`.
+- Later workflow/documentation commits triggered queued production deployments. Verify the current main deployment separately; do not infer production readiness from a preview.
+- A Vercel preview for the design-preparation PR reported successful build, TypeScript and 13 tests. This is not physical iPhone QA.
 
 ## Current gaps
 
-- No committed npm lockfile was found in `src/`.
-- No `.github/workflows/` CI workflow was found at the repository root.
-- `src/package.json` has test/build scripts but no dedicated lint script.
+- `src/package.json` has no dedicated lint script.
 - Persistence is local IndexedDB, not Supabase.
 - Active analysis provider in current source is OpenAI, not Gemini.
 - USDA enrichment is optional; unmatched foods remain AI estimates.
 - No successful real-photo end-to-end request has been independently verified in this audit.
 - Physical iPhone permission/capture/analysis/edit/save-history acceptance remains outstanding.
 - Jessica's complete v1.1 M01–M12 editable motion/design package has not been verified as delivered.
-- PR #4 is design-preparation/helper work, not Jessica's final visual package; it remains a draft and must not be represented as the completed handoff.
+- PR #4 is design-preparation/helper work, not Jessica's final visual package; it must not be represented as the completed handoff.
+- Draft PR #13 from `engineering/hardening-20` contains useful request guards, response validation, cancellation and IndexedDB improvements, but the branch diverges from main and its CI repeatedly fails TypeScript at `src/app/api/analyze/route.ts(141,5)`. Do not merge it wholesale. Review and selectively port fixes after correcting the type error and reconciling the retry budget with the 60-second function limit.
 
 ## Secrets
 
@@ -52,4 +62,4 @@ Never copy environment-variable values into Git, logs, chat or issue comments. V
 
 ## Release gate
 
-Do not promote a preview or merge an unreviewed design branch solely because its build is READY. Require a reproducible install, CI, tests, type check, production build, real photo-analysis verification, physical iPhone acceptance, security review and an explicit product-owner release approval.
+Do not promote a preview or merge an unreviewed design branch solely because its build is READY. Require reproducible `npm ci`, CI, tests, type check, production build, real photo-analysis verification, physical iPhone acceptance, security review and explicit product-owner release approval.
