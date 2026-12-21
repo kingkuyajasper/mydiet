@@ -51,7 +51,7 @@ test('annotation model skips missing locations but preserves stable IDs and orde
 
 test('macro energy uses 4/4/9 and rounds to exactly 100 percent', () => {
   assert.deepEqual(getMacroEnergyDistribution({proteinGrams:20,carbohydrateGrams:30,fatGrams:10}), {
-    protein:29, carbs:43, fat:28,
+    protein:28, carbs:41, fat:31,
   });
 });
 
