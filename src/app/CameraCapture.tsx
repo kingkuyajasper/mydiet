@@ -191,7 +191,7 @@ export default function CameraCapture({onCapture,onLibrary}:CameraCaptureProps){
       {message&&<p className="camera-live-message" role="status">{message}</p>}
       <div className="camera-capture-controls">
         <button className="camera-hold-button" type="button" aria-label="Hold for three seconds to capture"
-          onPointerDown={beginHold} onPointerUp={cancelHold} onPointerLeave={cancelHold} onPointerCancel={cancelHold}
+          onPointerDown={beginHold} onPointerUp={()=>cancelHold()} onPointerLeave={()=>cancelHold()} onPointerCancel={()=>cancelHold()}
           onKeyDown={event=>{if((event.key===' '||event.key==='Enter')&&!event.repeat)beginHold(event);}}
           onKeyUp={event=>{if(event.key===' '||event.key==='Enter')cancelHold();}}
           onContextMenu={event=>event.preventDefault()}/>
