@@ -15,8 +15,17 @@ test('scales nutrients for changed portion weight',()=>{
     {calories:300,proteinGrams:30,carbohydrateGrams:15,fatGrams:12});
 });
 
-test('handles zero prior weight safely',()=>{
-  assert.equal(scaleNutrition({calories:10,proteinGrams:1,carbohydrateGrams:1,fatGrams:1},0,100).calories,1000);
+test('rejects zero or invalid portion weights instead of inventing a scale factor',()=>{
+  const nutrition={calories:10,proteinGrams:1,carbohydrateGrams:1,fatGrams:1};
+  assert.throws(()=>scaleNutrition(nutrition,0,100),/Original food weight/);
+  assert.throws(()=>scaleNutrition(nutrition,100,0),/New food weight/);
+  assert.throws(()=>scaleNutrition(nutrition,NaN,100),/Original food weight/);
+  assert.throws(()=>scaleNutrition(nutrition,100,Infinity),/New food weight/);
+});
+
+test('rejects malformed nutrient inputs before scaling',()=>{
+  assert.throws(()=>scaleNutrition({calories:10,proteinGrams:-1,carbohydrateGrams:1,fatGrams:1},100,150),/Nutrition values/);
+  assert.throws(()=>scaleNutrition({calories:NaN,proteinGrams:1,carbohydrateGrams:1,fatGrams:1},100,150),/Nutrition values/);
 });
 
 test('flags material calorie-to-macro discrepancies without changing values',()=>{
