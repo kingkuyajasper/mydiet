@@ -68,6 +68,10 @@ export async function POST(request:Request){
     const payload=await response.json().catch(()=>null);
     lastStatus=response.status;
     lastMessage=payload?.error?.message||'The nutrition model rejected the request.';
+    if(response.status===404&&i===0){
+     // A stale configured model ID should not prevent trying the known fallback models.
+     continue;
+    }
     if(!RETRYABLE.has(response.status)){
      return NextResponse.json({error:`Gemini rejected the request (${response.status}): ${lastMessage}`,retryable:false},{status:502});
     }
