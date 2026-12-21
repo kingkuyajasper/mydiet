@@ -1,0 +1,7 @@
+# Default reviewer for source and release-control changes.
+* @kingkuyajasper
+
+/src/app/api/ @kingkuyajasper
+/src/lib/ @kingkuyajasper
+/.github/ @kingkuyajasper
+/docs/ @kingkuyajasper
