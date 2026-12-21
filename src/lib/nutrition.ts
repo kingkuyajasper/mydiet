@@ -1,0 +1,1 @@
+export {calculateTotals,scaleNutrition} from './nutrition-core.mjs';

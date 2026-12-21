@@ -1,0 +1,1 @@
+import type {FoodItem,Nutrition} from './types';export function calculateTotals(items:Pick<FoodItem,'nutrition'>[]):Nutrition;export function scaleNutrition(n:Nutrition,oldWeight:number,newWeight:number):Nutrition;

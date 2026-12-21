@@ -1,0 +1,1 @@
+import {NextResponse} from 'next/server';export async function GET(){return NextResponse.json({aiConfigured:Boolean(process.env.GEMINI_API_KEY),nutritionDatabaseConfigured:Boolean(process.env.USDA_API_KEY),model:process.env.GEMINI_MODEL||'gemini-2.5-flash'});}
