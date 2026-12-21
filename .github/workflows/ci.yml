@@ -42,3 +42,103 @@ jobs:
 
       - name: Production build
         run: npm run build
+
+  webkit-launch:
+    name: iPhone-sized Safari/WebKit launch acceptance
+    runs-on: macos-15
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: src/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build candidate application
+        run: npm run build
+
+      - name: Install Playwright WebKit
+        run: |
+          mkdir -p /tmp/playwright
+          npm install --prefix /tmp/playwright --no-save playwright@1.57.0
+          /tmp/playwright/node_modules/.bin/playwright install webkit
+
+      - name: Start candidate production server
+        run: |
+          npm run start -- --hostname 127.0.0.1 > /tmp/mydiet-next.log 2>&1 &
+          echo $! > /tmp/mydiet-next.pid
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:3000/ > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/mydiet-next.log
+          exit 1
+
+      - name: Test iPhone viewport startup, deferred storage and camera-denial recovery
+        run: |
+          node <<'NODE'
+          const { webkit } = require('/tmp/playwright/node_modules/playwright');
+          (async () => {
+            const browser = await webkit.launch({ headless: true });
+            const context = await browser.newContext({
+              viewport: { width: 393, height: 852 },
+              deviceScaleFactor: 3,
+              isMobile: true,
+              hasTouch: true,
+              userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
+            });
+            await context.addInitScript(() => {
+              window.__idbOpenCalls = 0;
+              const originalOpen = IDBFactory.prototype.open;
+              IDBFactory.prototype.open = function (...args) {
+                window.__idbOpenCalls += 1;
+                return originalOpen.apply(this, args);
+              };
+              Object.defineProperty(navigator, 'mediaDevices', {
+                configurable: true,
+                value: { getUserMedia: () => Promise.reject(Object.assign(new Error('Simulated camera permission denial'), { name: 'NotAllowedError' })) }
+              });
+            });
+            const page = await context.newPage();
+            const pageErrors = [];
+            const failedAssets = [];
+            let crashed = false;
+            page.on('pageerror', error => pageErrors.push(error.message));
+            page.on('crash', () => { crashed = true; });
+            page.on('requestfailed', request => {
+              if (/\.(js|css)(?:\?|$)/.test(request.url())) failedAssets.push({ url: request.url(), error: request.failure()?.errorText });
+            });
+            const response = await page.goto('http://127.0.0.1:3000/', { waitUntil: 'domcontentloaded', timeout: 45000 });
+            await page.waitForSelector('main.camera-shell', { timeout: 20000 });
+            await page.waitForTimeout(10000);
+            const initial = await page.evaluate(() => ({
+              title: document.title,
+              shell: Boolean(document.querySelector('main.camera-shell')),
+              heading: document.querySelector('h1')?.innerText ?? null,
+              readyState: document.readyState,
+              secureContext: window.isSecureContext,
+              indexedDbOpenCalls: window.__idbOpenCalls
+            }));
+            await page.getByRole('button', { name: 'Enable camera' }).click();
+            await page.getByRole('status').first().waitFor({ timeout: 5000 });
+            const permissionMessage = await page.getByRole('status').first().innerText();
+            const stillMounted = await page.locator('main.camera-shell').count();
+            await page.reload({ waitUntil: 'domcontentloaded' });
+            await page.waitForSelector('main.camera-shell', { timeout: 20000 });
+            await page.waitForTimeout(3000);
+            const reloadStable = await page.locator('main.camera-shell').count() === 1;
+            console.log(JSON.stringify({ httpStatus: response?.status(), initial, permissionMessage, stillMounted, reloadStable, crashed, pageErrors, failedAssets }, null, 2));
+            await browser.close();
+            if (!response || response.status() !== 200 || !initial.shell || initial.indexedDbOpenCalls !== 0 || crashed || pageErrors.length || failedAssets.length || !stillMounted || !reloadStable || !permissionMessage.includes('Camera access was denied')) process.exit(1);
+          })().catch(error => { console.error(error); process.exit(1); });
+          NODE
