@@ -1,6 +1,6 @@
 # MyDiet / SPARTAN Execution Plan
 
-Status: Active delivery plan for the existing Next.js application.
+Status: P0 repository and CI baseline implemented; P1 design handoff is the active dependency.
 Canonical repository: `kingkuyajasper/mydiet`
 Canonical branch: `main`
 
@@ -30,16 +30,18 @@ The application is Next.js App Router / React / TypeScript in `src/`. It uses th
 
 ## Delivery sequence
 
-### P0 — Repository and CI hardening
-- Confirm `main`, project root and Vercel Git connection.
-- Commit a package-manager lockfile and pin the Node/npm toolchain.
-- Add GitHub Actions for dependency install, tests, TypeScript and production build.
-- Reconcile architecture, recovery and source-control documentation with actual code.
-- Add contribution and pull-request acceptance rules.
+### P0 — Repository and CI hardening <complete after lockfile PR passes>
 
-**Exit criteria:** reproducible dependency install, CI checks green, current architecture documented, no secrets in Git.
+- Confirmed `main`, application root `src/` and Vercel Git connection.
+- Added and reviewed `src/package-lock.json` generated with Node.js 24 / npm 11.21.3.
+- Canonical GitHub Actions workflow uses `npm ci`, unit tests, TypeScript and production build.
+- Reconciled README, architecture, recovery and source-control documentation with the as-built application.
+- Added a pull-request acceptance template.
+
+**Exit criteria:** clean `npm ci` install, CI checks green, current architecture documented, no secrets in Git.
 
 ### P1 — Design handoff
+
 - Receive Jessica's complete v1.1 package, editable sources, previews, manifest and interaction contracts.
 - Verify every M01–M12 asset, state, timing, cancellation and reduced-motion behavior.
 - Resolve the M02 timing discrepancy against the actual source.
@@ -49,6 +51,7 @@ The application is Next.js App Router / React / TypeScript in `src/`. It uses th
 **Exit criteria:** complete source package and evidence; every asset maps to a real application state/event. Missing design assets are blockers, not grounds to fabricate replacements.
 
 ### P2 — Engineering integration
+
 - Map approved design components onto the existing Next.js architecture.
 - Preserve the existing camera, image preparation, API route, nutrition logic and persistence unless a reviewed change requires otherwise.
 - Integrate one component at a time behind existing state and data contracts.
@@ -57,6 +60,7 @@ The application is Next.js App Router / React / TypeScript in `src/`. It uses th
 **Exit criteria:** approved design integrated without duplicate camera, upload, analysis or persistence pipelines.
 
 ### P3 — Nutrition integrity
+
 - Test ingredient-level schema validation, numeric bounds, total reconciliation and portion edits.
 - Keep photo-derived weights explicitly approximate; never claim measured precision.
 - Verify USDA match provenance and fallback behavior.
@@ -66,6 +70,7 @@ The application is Next.js App Router / React / TypeScript in `src/`. It uses th
 **Exit criteria:** deterministic totals, visible assumptions and uncertainty, traceable reference matches, and no fabricated weights.
 
 ### P4 — Persistence and provider architecture decision
+
 - Decide whether account-based cloud sync is required now.
 - If approved, design Supabase Auth, schema, RLS, private storage, migration and rollback before implementation.
 - Decide any vision-provider change separately; current code uses OpenAI.
@@ -74,6 +79,7 @@ The application is Next.js App Router / React / TypeScript in `src/`. It uses th
 **Exit criteria:** approved architecture decision and security tests; no parallel or half-migrated persistence path.
 
 ### P5 — End-to-end QA
+
 - Test permission granted/denied, camera unavailable, photo-library fallback, capture hold/cancel, duplicate prevention, background interruption and retry.
 - Test image upload, analysis success/failure/timeout, schema rejection, USDA match/no-match/unavailable, portion editing, macro totals and save/history.
 - Test iPhone Safari viewport, touch and lifecycle behavior on a physical device.
@@ -82,6 +88,7 @@ The application is Next.js App Router / React / TypeScript in `src/`. It uses th
 **Exit criteria:** automated checks pass and physical-device acceptance is signed off by a named reviewer.
 
 ### P6 — Release readiness
+
 - Verify production environment variable names and scopes without disclosing values.
 - Confirm the deployment was built from the approved `main` commit.
 - Inspect runtime logs and errors; smoke-test homepage and API.
