@@ -34,3 +34,16 @@
 - This is a preview deployment from `source-recovery`, not production.
 - Do not promote to production until a real photo analysis succeeds and the returned items, portions, macros, uncertainties and save flow are checked on iPhone.
 - Keep production deployment available for rollback.
+
+## Camera-first implementation checkpoint — 2026-12-21
+
+- Feature branch: `feat/camera-first-capture`.
+- Added `src/app/CameraCapture.tsx` for explicit permission initiation, rear-camera preview, three-second hold capture, cancellation, keyboard access, app-background interruption handling, and photo-library fallback.
+- Updated `src/app/page.tsx` to open into camera permission first and to route captured photos through the existing photo preparation and `/api/analyze` flow.
+- Updated `src/app/globals.css` with full-screen camera-first styling and the blank white capture control.
+- The separate `camera-hold-control.html` Library source was inspected and its 76 px blank button / 112×2 px progress / 3,000 ms hold contract was ported. This capture control is not the M06 analysis-activity animation.
+- Jessica-authored M06 analysis-loader source and her complete v1.1 package were not found in the repository or Library search. Do not represent the capture-hold control or the Engineering-owned interim baseline as Jessica's M06 deliverable.
+- Vercel preview build for commit `7554243f2e0aefac57c51c2544b4710d89f2cd65` compiled successfully; TypeScript passed; nutrition tests: 3 passed, 0 failed.
+- The preview status check initially reported `missing-key` because `OPENAI_API_KEY` was scoped to Production only. Its existing encrypted environment entry has now been extended to Preview without reading or changing its value. A fresh preview deployment is required to load the Preview target.
+- Production `/api/status` returned HTTP 200 with `aiConfigured: true` and `modelAvailable: true` for `gpt-4.1-mini`.
+- iPhone camera permission, physical capture, hold/cancel behavior, and a real photo-analysis POST remain unverified until tested on a device. Do not promote this branch to production before those checks and the loading-indicator asset review.
