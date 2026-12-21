@@ -10,7 +10,17 @@ export function calculateTotals(items) {
 }
 
 export function scaleNutrition(nutrition, oldWeight, newWeight) {
-  const ratio = newWeight / Math.max(oldWeight, 1);
+  if (!Number.isFinite(oldWeight) || oldWeight <= 0) {
+    throw new RangeError('Original food weight must be a finite positive number.');
+  }
+  if (!Number.isFinite(newWeight) || newWeight <= 0) {
+    throw new RangeError('New food weight must be a finite positive number.');
+  }
+  const fields = ['calories','proteinGrams','carbohydrateGrams','fatGrams'];
+  if (!nutrition || fields.some(field => !Number.isFinite(nutrition[field]) || nutrition[field] < 0)) {
+    throw new TypeError('Nutrition values must be finite non-negative numbers.');
+  }
+  const ratio = newWeight / oldWeight;
   return {
     calories: round(nutrition.calories * ratio),
     proteinGrams: round(nutrition.proteinGrams * ratio),
