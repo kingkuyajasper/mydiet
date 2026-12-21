@@ -39,4 +39,4 @@
 - A Vercel production deployment exposes an incomplete source listing with 23 files.
 - An earlier production deployment exposes a richer listing with 34 files, including nutrition modules and a nutrition test.
 - Some large source-file responses are truncated by the retrieval interface. The complete application source has therefore **not** yet been recovered into this repository.
-- Do not deploy or merge this recovery branch. It contains 16 recovered source files plus recovery documentation, but four essential source files remain incomplete or missing.
+- Do not merge this recovery branch into main until end-to-end photo analysis and iPhone testing pass. It now contains a restored application UI and Gemini API endpoint, deployed as a preview.
