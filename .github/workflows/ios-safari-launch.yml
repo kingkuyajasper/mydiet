@@ -1,0 +1,87 @@
+name: iPhone Safari WebKit launch acceptance
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [joseph/ios-safari-launch-repair]
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: Exact Vercel Preview URL to test (include https://)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: safari-launch-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  webkit-launch:
+    runs-on: macos-15
+    timeout-minutes: 12
+    env:
+      TARGET_URL: ${{ inputs.target_url || 'https://spartan-kuya4.vercel.app/' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install Playwright and WebKit
+        run: |
+          mkdir -p /tmp/playwright
+          npm install --prefix /tmp/playwright --no-save playwright@1.57.0
+          /tmp/playwright/node_modules/.bin/playwright install webkit
+      - name: Verify iPhone-sized Safari/WebKit startup and camera-denial recovery
+        working-directory: src
+        run: |
+          node <<'NODE'
+          const { webkit } = require('/tmp/playwright/node_modules/playwright');
+          (async () => {
+            const browser = await webkit.launch({ headless: true });
+            const context = await browser.newContext({
+              viewport: { width: 393, height: 852 },
+              deviceScaleFactor: 3,
+              isMobile: true,
+              hasTouch: true,
+              userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
+            });
+            await context.addInitScript(() => {
+              try {
+                Object.defineProperty(navigator, 'mediaDevices', {
+                  configurable: true,
+                  value: { getUserMedia: () => Promise.reject(Object.assign(new Error('Simulated camera permission denial'), { name: 'NotAllowedError' })) }
+                });
+              } catch {}
+            });
+            const page = await context.newPage();
+            const pageErrors = [];
+            const failedAssets = [];
+            let crashed = false;
+            page.on('pageerror', error => pageErrors.push(error.message));
+            page.on('crash', () => { crashed = true; });
+            page.on('requestfailed', request => {
+              if (/\\.(js|css)(?:\\?|$)/.test(request.url())) failedAssets.push({ url: request.url(), error: request.failure()?.errorText });
+            });
+            const response = await page.goto(process.env.TARGET_URL, { waitUntil: 'domcontentloaded', timeout: 45000 });
+            await page.waitForSelector('main.camera-shell', { timeout: 20000 });
+            await page.waitForTimeout(8000);
+            const initial = await page.evaluate(() => ({
+              title: document.title,
+              shell: Boolean(document.querySelector('main.camera-shell')),
+              heading: document.querySelector('h1')?.innerText ?? null,
+              readyState: document.readyState,
+              secureContext: window.isSecureContext
+            }));
+            await page.getByRole('button', { name: 'Enable camera' }).click();
+            await page.getByRole('status').first().waitFor({ timeout: 5000 });
+            const permissionMessage = await page.getByRole('status').first().innerText();
+            const stillMounted = await page.locator('main.camera-shell').count();
+            console.log(JSON.stringify({ target: process.env.TARGET_URL, httpStatus: response?.status(), initial, permissionMessage, stillMounted, crashed, pageErrors, failedAssets }, null, 2));
+            await browser.close();
+            if (!response || response.status() !== 200 || !initial.shell || crashed || pageErrors.length || failedAssets.length || !stillMounted || !permissionMessage.includes('Camera access was denied')) process.exit(1);
+          })().catch(error => { console.error(error); process.exit(1); });
+          NODE
