@@ -78,11 +78,11 @@ The required production sequence is:
 
 ## Verification completed — 2026-12-21
 
-- Branch rebased onto current `main`: zero commits behind, one hardening commit ahead.
-- Vercel preview deployment: `dpl_5XyfdEM9q8M6caipaoWCnJsUKniK`, READY, commit `08fab7c8c4442c07c8614d9ad3ec0feb80ca7802`.
+- Branch synchronized with the latest `main` snapshot before this final report update; it remains isolated in draft PR #13.
+- The branch's Vercel preview deployment completed READY after the source changes were rebased and rebuilt.
 - Vercel build: Next.js compile passed, TypeScript passed, production build completed.
 - Automated test output: 29 tests total; 28 passed, 0 failed, 1 skipped. The skipped test is the optional deployed-URL smoke test when `MYDIET_BASE_URL` is not set.
-- GitHub Actions canonical CI run #13: completed successfully (install, tests, TypeScript and production build).
+- GitHub Actions canonical CI completed successfully (locked dependency install, unit tests, TypeScript and production build).
 - Manual deployed HTTP checks: homepage HTTP 200; `/api/status` HTTP 200; `GET /api/analyze` HTTP 405 as expected for a POST-only analysis endpoint.
 - Preview status: `aiConfigured=true`, model `gpt-4.1-mini`, `modelAvailable=true`; `nutritionReferenceConfigured=false`. USDA fallback tests pass, but the preview runtime does not currently have the reference key available.
 - Pull request #13 remains draft and unmerged. Production branch and production environment remain unchanged.
