@@ -28,17 +28,19 @@ function parseModelJson(raw:string){
  return JSON.parse(clean);
 }
 function delay(ms:number){return new Promise(resolve=>setTimeout(resolve,ms));}
-function retryDelay(response:Response){
- const header=response.headers.get('retry-after');
- if(!header)return 1200;
- const seconds=Number(header);
- if(Number.isFinite(seconds))return Math.min(2000,Math.max(500,seconds*1000));
- const date=Date.parse(header);
- return Number.isFinite(date)?Math.min(2000,Math.max(500,date-Date.now())):1200;
+function retryDelay(response:Response|undefined,attempt:number){
+ const header=response?.headers.get('retry-after');
+ if(header){
+  const seconds=Number(header);
+  const parsed=Number.isFinite(seconds)?seconds*1000:Date.parse(header)-Date.now();
+  if(Number.isFinite(parsed)&&parsed>0)return Math.min(4000,Math.max(500,parsed));
+ }
+ const backoff=900*Math.pow(2,attempt);
+ return Math.round(backoff+Math.random()*350);
 }
 async function requestGemini(key:string,model:string,mime:string,base64:string){
- const endpoint=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
- return fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt},{inline_data:{mime_type:mime,data:base64}}]}],generationConfig:{responseMimeType:'application/json',temperature:0.1,maxOutputTokens:8192}}),signal:AbortSignal.timeout(12000)});
+ const endpoint=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+ return fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt},{inline_data:{mime_type:mime,data:base64}}]}],generationConfig:{responseMimeType:'application/json',temperature:0.1,maxOutputTokens:8192}}),signal:AbortSignal.timeout(12000)});
 }
 export async function POST(request:Request){
  try{
@@ -61,32 +63,25 @@ export async function POST(request:Request){
   const attempts:string[]=[];
   for(let i=0;i<models.length;i++){
    const model=models[i];
-   attempts.push(model);
-   try{
-    response=await requestGemini(key,model,mime,base64);
-    if(response.ok){usedModel=model;break;}
-    const payload=await response.json().catch(()=>null);
-    lastStatus=response.status;
-    lastMessage=payload?.error?.message||'The nutrition model rejected the request.';
-    if(response.status===404&&i===0){
-     // A stale configured model ID should not prevent trying the known fallback models.
-     continue;
+   for(let attempt=0;attempt<2;attempt++){
+    attempts.push(model);
+    try{
+     response=await requestGemini(key,model,mime,base64);
+     if(response.ok){usedModel=model;break;}
+     const payload=await response.json().catch(()=>null);
+     lastStatus=response.status;
+     lastMessage=payload?.error?.message||'The nutrition model rejected the request.';
+     if(response.status===404)break;
+     if(!RETRYABLE.has(response.status)){
+      return NextResponse.json({error:`Gemini rejected the request (${response.status}): ${lastMessage}`,retryable:false},{status:502});
+     }
+    }catch(error){
+     lastStatus=504;
+     lastMessage=error instanceof Error&&error.name==='TimeoutError'?'The model request timed out.':'The Gemini service could not be reached.';
     }
-    if(!RETRYABLE.has(response.status)){
-     return NextResponse.json({error:`Gemini rejected the request (${response.status}): ${lastMessage}`,retryable:false},{status:502});
-    }
-    if(i===0&&[429,500,502,503,504].includes(response.status)){
-     await delay(retryDelay(response));
-     const retry=await requestGemini(key,model,mime,base64);
-     if(retry.ok){response=retry;usedModel=model;break;}
-     const retryPayload=await retry.json().catch(()=>null);
-     lastStatus=retry.status;
-     lastMessage=retryPayload?.error?.message||lastMessage;
-    }
-   }catch(error){
-    lastStatus=504;
-    lastMessage=error instanceof Error&&error.name==='TimeoutError'?'The model request timed out.':'The Gemini service could not be reached.';
+    if(attempt===0)await delay(retryDelay(response,attempt));
    }
+   if(usedModel)break;
   }
   if(!response?.ok||!usedModel){
    const overloaded=RETRYABLE.has(lastStatus);
