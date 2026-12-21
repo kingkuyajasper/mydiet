@@ -40,13 +40,17 @@ jobs:
             });
 
             await context.addInitScript(() => {
+              const denied = () => Promise.reject(Object.assign(new Error('Simulated camera permission denial'), { name: 'NotAllowedError' }));
               try {
-                Object.defineProperty(navigator, 'mediaDevices', {
-                  configurable: true,
-                  value: {
-                    getUserMedia: () => Promise.reject(Object.assign(new Error('Simulated camera permission denial'), { name: 'NotAllowedError' }))
-                  }
-                });
+                const media = navigator.mediaDevices;
+                if (media) {
+                  Object.defineProperty(media, 'getUserMedia', { configurable: true, value: denied });
+                } else {
+                  Object.defineProperty(navigator, 'mediaDevices', {
+                    configurable: true,
+                    value: { getUserMedia: denied }
+                  });
+                }
               } catch {}
             });
 
@@ -58,8 +62,13 @@ jobs:
             page.on('pageerror', error => pageErrors.push(error.message));
             page.on('crash', () => { crashed = true; });
             page.on('requestfailed', request => {
-              if (/\\.js(?:\\?|$)|\\.css(?:\\?|$)/.test(request.url())) {
+              if (/\.js(?:\?|$)|\.css(?:\?|$)/.test(request.url())) {
                 failedScripts.push({ url: request.url(), error: request.failure()?.errorText });
+              }
+            });
+            page.on('response', response => {
+              if (response.status() >= 400 && /\.js(?:\?|$)|\.css(?:\?|$)/.test(response.url())) {
+                failedScripts.push({ url: response.url(), status: response.status() });
               }
             });
 
@@ -83,11 +92,13 @@ jobs:
             await page.waitForTimeout(500);
             const permissionMessage = await page.locator('[role="status"]').first().innerText().catch(() => '');
             const stillMounted = await page.locator('main.camera-shell').count();
+            const cameraFallbackHandled = /denied|supported browser|camera/i.test(permissionMessage);
 
             console.log(JSON.stringify({
               httpStatus: response?.status(),
               initial,
               permissionMessage,
+              cameraFallbackHandled,
               stillMounted,
               crashed,
               pageErrors,
@@ -96,7 +107,7 @@ jobs:
 
             await browser.close();
 
-            if (!response || response.status() !== 200 || !initial.main || crashed || pageErrors.length || failedScripts.length || !stillMounted) {
+            if (!response || response.status() !== 200 || !initial.main || crashed || pageErrors.length || failedScripts.length || !stillMounted || !cameraFallbackHandled) {
               process.exit(1);
             }
           })().catch(error => {
