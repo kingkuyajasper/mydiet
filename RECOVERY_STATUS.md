@@ -1,46 +1,36 @@
 # MyDiet Recovery Status — 2026-12-21
 
-## Branch
-`source-recovery`
+## Canonical repository and branch
+- Repository: `kingkuyajasper/mydiet`
+- Recovery branch: `source-recovery`
+- Vercel project: `spartan`
+- Vercel preview deployment: `spartan-8exocso8c-kuya4.vercel.app`
+- Preview deployment ID: `dpl_C2rnM7oEUSQmEfSGiMCKpqEwdr1R`
+- Source commit deployed: `4dc35fdf4a92d4d4fe4122e464be2b267bfe720c`
 
-## Recovered and committed
-16 files were copied from the Vercel deployment `dpl_BLd7nUiwZMNcDB8RamSjULAyjgH4` after verifying that the file-content response was not truncated:
+## Restored source
+- Main mobile application: `src/app/page.tsx`
+- Main stylesheet recovered from deployed CSS bundle: `src/app/globals.css`
+- Gemini analysis endpoint: `src/app/api/analyze/route.ts`
+- Status endpoint: `src/app/api/status/route.ts`
+- App layout, styling overrides, database helper, nutrition calculations, schema, types, tests, Next config, package and TypeScript config.
+- The UI supports Today, Scan, Results, History and Profile; local IndexedDB meal persistence; editable estimated food weights; and item-level macro totals.
 
-- `src/.env.example`
-- `src/app/api/status/route.ts`
-- `src/app/layout.tsx`
-- `src/app/overrides.css`
-- `src/lib/composition.ts`
-- `src/lib/db.ts`
-- `src/lib/nutrition-core.d.mts`
-- `src/lib/nutrition-core.mjs`
-- `src/lib/nutrition.ts`
-- `src/lib/schema.ts`
-- `src/lib/types.ts`
-- `src/next-env.d.ts`
-- `src/next.config.ts`
-- `src/package.json`
-- `src/tests/nutrition.test.mjs`
-- `src/tsconfig.json`
+## Verification
+- Vercel production build completed successfully.
+- Nutrition unit tests: 3 passed, 0 failed.
+- Preview homepage returned HTTP 200 and rendered the MyDiet application.
+- `/api/status` returned HTTP 200 and reported `aiConfigured: true`, model `gemini-3.8-flash`.
+- `/api/analyze` returned HTTP 405 to GET, as expected for the POST-only upload endpoint.
+- A real photo-analysis POST has not yet been exercised through the available deployment inspection interface. Do not claim Gemini inference is end-to-end verified until a photo POST succeeds.
 
-## Not yet recovered
-The Vercel source-file retrieval response truncated these files. They are intentionally not committed as source:
+## Environment
+- Vercel masks sensitive values in environment listings; a blank displayed value does not prove the secret is empty.
+- Status endpoint confirms a non-empty `GEMINI_API_KEY` is present in the preview runtime.
+- `USDA_API_KEY` is not configured. The current API implementation uses Gemini estimates and does not require USDA lookup.
+- No secret values are stored in Git.
 
-- `src/README.md`
-- `src/app/api/analyze/route.ts`
-- `src/app/globals.css`
-- `src/app/page.tsx`
-
-## Safety
-- This branch is a recovery staging area only. Do not deploy it or merge it into `main` until the four missing files are recovered, the complete tree is checked, and build/tests pass.
-- The `.env.example` contains variable names only and no credentials.
-- No production environment-variable values were copied.
-- The existing GitHub repository is currently public; repository visibility should be reviewed before proprietary code or secrets are added.
-- Do not put API keys, Supabase service-role keys, production data, or real environment files in Git.
-
-## Next actions
-1. Retrieve complete versions of the four missing files from the deployment source or a trusted original workspace.
-2. Verify the recovered files against the deployed application and inspect the diff.
-3. Install dependencies and run `npm test` and `npm run build`.
-4. Commit the verified complete recovery and tag the recovery commit.
-5. Connect Vercel deployments to the canonical Git repository and deploy only from reviewed commits.
+## Deployment safety
+- This is a preview deployment from `source-recovery`, not production.
+- Do not promote to production until a real photo analysis succeeds and the returned items, portions, macros, uncertainties and save flow are checked on iPhone.
+- Keep production deployment available for rollback.
