@@ -1,4 +1,6 @@
 import {NextResponse} from 'next/server';
+import {randomUUID} from 'node:crypto';
+import {createMemoryRateLimiter,detectImageMime,getRequestClientKey,isDeclaredImageMimeValid} from '@/lib/request-guards.mjs';
 import {analysisSchema} from '@/lib/schema';
 import {assessMealMacroConsistency,calculateTotals} from '@/lib/nutrition-core.mjs';
 import {enrichFoodItemsWithUsda} from '@/lib/usda.mjs';
@@ -6,6 +8,11 @@ import {enrichFoodItemsWithUsda} from '@/lib/usda.mjs';
 export const runtime='nodejs';
 export const maxDuration=60;
 const MAX_BYTES=4*1024*1024;
+const PROVIDER_ATTEMPTS=2;
+const PROVIDER_TIMEOUT_MS=20_000;
+const MAX_REQUEST_BYTES=MAX_BYTES+64*1024;
+// Per-instance abuse guard only. Durable rate limiting and authentication are still required before public launch.
+const rateLimiter=createMemoryRateLimiter({limit:10,windowMs:60_000,maxKeys:2_000});
 const MODEL=(process.env.OPENAI_MODEL||'gpt-4.1-mini').trim();
 const RETRYABLE=new Set([429,500,502,503,504]);
 const prompt=`You are a careful food-composition estimation system. Analyze only foods visibly supported by the photograph.
@@ -30,7 +37,7 @@ function parseModelJson(raw:string){
  return JSON.parse(clean);
 }
 function retryDelay(attempt:number){return Math.round(700*Math.pow(2,attempt)+Math.random()*300);}
-async function requestOpenAI(key:string,mime:string,base64:string){
+async function requestOpenAI(key:string,mime:string,base64:string,timeoutMs=PROVIDER_TIMEOUT_MS){
  return fetch('https://api.openai.com/v1/responses',{
   method:'POST',
   headers:{'Content-Type':'application/json','Authorization':`Bearer ${key}`},
@@ -44,47 +51,66 @@ async function requestOpenAI(key:string,mime:string,base64:string){
    temperature:0.1,
    max_output_tokens:5000
   }),
-  signal:AbortSignal.timeout(45000)
+  signal:AbortSignal.timeout(Math.max(1,Math.min(PROVIDER_TIMEOUT_MS,timeoutMs)))
  });
 }
 export async function POST(request:Request){
+ const requestId=randomUUID();
+ const json=(body:unknown,status=200,headers:Record<string,string>={})=>{
+  const response=NextResponse.json(body,{status,headers:{'Cache-Control':'no-store',...headers}});
+  response.headers.set('x-request-id',requestId);
+  return response;
+ };
  try{
+  const limit=rateLimiter.consume(getRequestClientKey(request));
+  if(!limit.allowed)return json(
+   {error:'Too many analysis requests. Wait briefly before trying again.',retryable:true,requestId},
+   429,
+   {'Retry-After':String(limit.retryAfterSeconds),'X-RateLimit-Limit':'10','X-RateLimit-Remaining':'0'}
+  );
+  const contentLength=Number(request.headers.get('content-length'));
+  if(Number.isFinite(contentLength)&&contentLength>MAX_REQUEST_BYTES){
+   return json({error:'Photo upload is too large. Choose a smaller image.',retryable:false,requestId},413);
+  }
   const key=process.env.OPENAI_API_KEY;
-  if(!key)return NextResponse.json({error:'Food analysis is not configured. Add OPENAI_API_KEY to the Vercel Production environment and redeploy.'},{status:503});
-  const form=await request.formData();
+  if(!key)return json({error:'Food analysis is not configured. Add OPENAI_API_KEY to the Vercel Production environment and redeploy.',retryable:false,requestId},503);
+  let form:FormData;
+  try{form=await request.formData();}
+  catch{return json({error:'The photo upload could not be read. Choose a JPEG, PNG, or WebP image.',retryable:false,requestId},400);}
   const image=form.get('image');
-  if(!(image instanceof File))return NextResponse.json({error:'Upload a food photo to analyze.'},{status:400});
-  if(image.size===0||image.size>MAX_BYTES)return NextResponse.json({error:'Photo must be between 1 byte and 4 MB after compression.'},{status:413});
+  if(!(image instanceof File))return json({error:'Upload a food photo to analyze.',retryable:false,requestId},400);
+  if(image.size===0||image.size>MAX_BYTES)return json({error:'Photo must be between 1 byte and 4 MB after compression.',retryable:false,requestId},413);
   const mime=image.type.toLowerCase();
-  if(!['image/jpeg','image/png','image/webp'].includes(mime))return NextResponse.json({error:'Use a JPEG, PNG, or WebP photo.'},{status:415});
-  const base64=Buffer.from(await image.arrayBuffer()).toString('base64');
+  const bytes=new Uint8Array(await image.arrayBuffer());
+  const detectedMime=detectImageMime(bytes);
+  if(!['image/jpeg','image/png','image/webp'].includes(mime)||!isDeclaredImageMimeValid(mime,bytes)||detectedMime!==mime){
+   return json({error:'The selected file does not match a supported JPEG, PNG, or WebP image.',retryable:false,requestId},415);
+  }
+  const base64=Buffer.from(bytes).toString('base64');
   let response:Response|undefined;
   let lastStatus=503;
-  let lastMessage='OpenAI is temporarily unavailable.';
-  for(let attempt=0;attempt<3;attempt++){
+  for(let attempt=0;attempt<PROVIDER_ATTEMPTS;attempt++){
    try{
-    response=await requestOpenAI(key,mime,base64);
+    response=await requestOpenAI(key,mime,base64,PROVIDER_TIMEOUT_MS);
     if(response.ok)break;
-    const payload=await response.json().catch(()=>null);
     lastStatus=response.status;
-    lastMessage=payload?.error?.message||'The nutrition model rejected the request.';
-    if(!RETRYABLE.has(response.status))return NextResponse.json({error:`OpenAI rejected the request (${response.status}): ${lastMessage}`,retryable:false},{status:502});
-   }catch(error){
+    await response.body?.cancel().catch(()=>undefined);
+    if(!RETRYABLE.has(response.status))return json({error:'The analysis provider rejected the request. Check server-side provider configuration.',retryable:false,providerStatus:response.status,requestId},502);
+   }catch{
     lastStatus=504;
-    lastMessage=error instanceof Error&&error.name==='TimeoutError'?'The model request timed out.':'The OpenAI service could not be reached.';
    }
-   if(attempt<2)await new Promise(resolve=>setTimeout(resolve,retryDelay(attempt)));
+   if(attempt<PROVIDER_ATTEMPTS-1)await new Promise(resolve=>setTimeout(resolve,retryDelay(attempt)));
   }
-  if(!response?.ok)return NextResponse.json({error:'OpenAI is temporarily overloaded or unreachable. Automatic retries were attempted. Your photo is still selected; wait briefly and try again.',retryable:true,providerStatus:lastStatus},{status:503,headers:{'Retry-After':'3','Cache-Control':'no-store'}});
+  if(!response?.ok)return json({error:'OpenAI is temporarily overloaded or unreachable. Automatic retries were attempted. Your photo is still selected; wait briefly and try again.',retryable:true,providerStatus:lastStatus},503,{'Retry-After':'3'});
   const payload=await response.json().catch(()=>null);
   const raw=payload?.output?.flatMap((item:{content?:Array<{type?:string;text?:string}>})=>item.content||[]).filter((part:{type?:string})=>part.type==='output_text').map((part:{text?:string})=>part.text||'').join('').trim();
-  if(!raw)return NextResponse.json({error:'OpenAI returned no analysis. Try a clearer photo.',retryable:true,model:MODEL},{status:502});
+  if(!raw)return json({error:'OpenAI returned no analysis. Try a clearer photo.',retryable:true,model:MODEL},502);
   let parsed:unknown;
-  try{parsed=parseModelJson(raw);}catch{return NextResponse.json({error:'OpenAI returned malformed nutrition data. Retry the photo.',retryable:true,model:MODEL},{status:502});}
+  try{parsed=parseModelJson(raw);}catch{return json({error:'OpenAI returned malformed nutrition data. Retry the photo.',retryable:true,model:MODEL},502);}
   const checked=analysisSchema.safeParse(parsed);
-  if(!checked.success)return NextResponse.json({error:'The nutrition response did not pass validation. Retry with a clearer photo.',details:checked.error.issues.slice(0,4).map(i=>i.message),retryable:true,model:MODEL},{status:502});
+  if(!checked.success)return json({error:'The nutrition response did not pass validation. Retry with a clearer photo.',details:checked.error.issues.slice(0,4).map(i=>i.message),retryable:true,model:MODEL},502);
   const baseItems=checked.data.items.map((item,index)=>({...item,id:item.id||`food-${index+1}`,source:'ai-estimate' as const}));
-  if(!baseItems.length)return NextResponse.json({error:'No clearly identifiable food was found. Try a closer photo with better lighting.',uncertainties:checked.data.uncertainties},{status:422});
+  if(!baseItems.length)return json({error:'No clearly identifiable food was found. Try a closer photo with better lighting.',uncertainties:checked.data.uncertainties},422);
   const referenceResult=await enrichFoodItemsWithUsda(baseItems,process.env.USDA_API_KEY);
   const items=referenceResult.items;
   const totals=calculateTotals(items);
@@ -98,7 +124,7 @@ export async function POST(request:Request){
   if(nutritionValidation.total.status==='review'){
     nutritionWarnings.push('Meal total: reported calories differ from the 4/4/9 macro cross-check by '+Math.abs(nutritionValidation.total.differenceKcal)+' kcal. Values were retained without automatic correction.');
   }
-  return NextResponse.json({
+  return json({
     ...checked.data,
     items,
     totals,
@@ -114,10 +140,15 @@ export async function POST(request:Request){
           : 'AI visual estimate; no sufficiently confident USDA reference match was found.',
     createdAt:new Date().toISOString(),
     model:MODEL
-  },{headers:{'Cache-Control':'no-store'}});
+  },200);
  }catch(error){
-  const message=error instanceof Error?error.message:'Unexpected analysis error.';
-  const timedOut=message.toLowerCase().includes('timeout')||(error instanceof Error&&error.name==='AbortError');
-  return NextResponse.json({error:timedOut?'Analysis timed out after retrying. Your photo is still selected; try again shortly.':message,retryable:timedOut},{status:timedOut?504:500});
+  const timedOut=error instanceof Error&&(error.name==='TimeoutError'||error.name==='AbortError');
+  const errorType=error instanceof Error?error.name:'UnknownError';
+  console.warn(JSON.stringify({event:'meal_analysis_request_failed',requestId,errorType,timedOut}));
+  return json({
+   error:timedOut?'Analysis timed out after retrying. Your photo is still selected; try again shortly.':'The analysis service encountered an unexpected error. Your photo was not saved; retry the request.',
+   retryable:true,
+   requestId
+  },timedOut?504:500);
  }
 }

@@ -1,1 +1,1 @@
-import type {FoodItem} from './types';export function createFoodPins(items:FoodItem[]){return items.flatMap(item=>item.boundingBox?[{id:item.id,name:item.name,calories:item.nutrition.calories,box:item.boundingBox}]:[]);}
+export {createFoodPins,mapNormalizedBoxToStage} from './composition.mjs';

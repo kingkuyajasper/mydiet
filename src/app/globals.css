@@ -44,3 +44,16 @@
 .macro-check[data-status=review] b{color:#f1c78a}
 .macro-check p{color:#aaa;font-size:10px;line-height:1.55;margin:7px 0 0}
 @media(prefers-reduced-motion:reduce){.analysis-loader-ring{animation:none;border-top-color:var(--lime)}}
+
+/* Narrow iPhone layouts: preserve readable controls without horizontal overflow. */
+@media(max-width:360px){
+ .shell{padding-left:16px;padding-right:16px}
+ .hero-card,.result-total,.upload-card,.profile-card{padding:16px}
+ .macro-grid{gap:6px}
+ .macro{padding-left:8px}
+ .macro strong{font-size:15px}
+ .card-foot{flex-direction:column;gap:6px}
+ .food-controls{column-gap:6px}
+ .food-controls>span{font-size:9px}
+ .food-pin span{max-width:128px;font-size:8px}
+}
