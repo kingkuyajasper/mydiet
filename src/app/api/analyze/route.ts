@@ -79,8 +79,8 @@ export async function POST(request:Request){
    return json({error:'The selected file does not match a supported JPEG, PNG, or WebP image.',retryable:false,requestId},415);
   }
   const configuredProviders=[
-   {provider:'openai' as const,apiKey:process.env.OPENAI_API_KEY,model:OPENAI_MODEL},
-   {provider:'gemini' as const,apiKey:process.env.GEMINI_API_KEY,model:GEMINI_MODEL}
+   {provider:'openai' as const,apiKey:(process.env.OPENAI_API_KEY||'').trim(),model:OPENAI_MODEL},
+   {provider:'gemini' as const,apiKey:(process.env.GEMINI_API_KEY||'').trim(),model:GEMINI_MODEL}
   ];
   if(!configuredProviders.some(provider=>Boolean(provider.apiKey))){
    return json({
