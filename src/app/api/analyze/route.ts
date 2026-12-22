@@ -84,7 +84,7 @@ export async function POST(request:Request){
   ];
   if(!configuredProviders.some(provider=>Boolean(provider.apiKey))){
    return json({
-    error:'Food analysis is not configured. Add OPENAI_API_KEY or GEMINI_API_KEY to the Vercel Production environment and redeploy.',
+    error:'Food analysis is not configured. Add OPENAI_API_KEY or GEMINI_API_KEY to the Render service environment and redeploy.',
     retryable:false,
     requestId,
     providers:configuredProviders.map(provider=>({provider:provider.provider,category:'missing_credentials'}))
@@ -121,7 +121,7 @@ export async function POST(request:Request){
    return json({
     error:hasConfiguredProvider
      ?'All configured food-analysis providers failed. Your photo is still selected; retry shortly.'
-     :'Food analysis is not configured. Add at least one provider API key in Vercel.',
+     :'Food analysis is not configured. Add at least one provider API key to the Render service environment.',
     retryable,
     requestId,
     providers:publicFailures
