@@ -17,7 +17,7 @@
 | 7 | API input and abuse protection | Existing baseline verified; production gap remains | Content-length and file-size checks, signature validation, and a bounded per-instance limiter exist. This is not a durable distributed quota or authentication system. |
 | 8 | Mobile Safari compatibility | Automated proxy passed on existing PRs | PR #23 and #24 WebKit jobs passed. This is not a physical iPhone Safari certification. |
 | 9 | Observability | Existing diagnostics verified; dashboard not present | PR #23 adds request-correlated provider status/category logging without raw provider messages. Vercel showed no runtime error clusters in the latest 30-minute window; no dedicated dashboard was added. |
-| 10 | Regression suite | Strengthened in this branch | Client response validation now mirrors the server schema more closely; added cases for category, serving, cooking method, assumption arrays, nutrient limits and bounding-box minimums. CI is pending for this branch. |
+| 10 | Regression suite | Strengthened in this branch | Client response validation now mirrors the server schema more closely; added cases for category, serving, cooking method, assumption arrays, nutrient limits and bounding-box minimums. Core CI and WebKit compatibility jobs passed for this branch. |
 
 ## Changes made in this cycle
 
@@ -33,3 +33,13 @@
 - The current in-memory rate limiter is only per process. Before unrestricted public launch, add authenticated identity and a durable shared quota/cost-control layer.
 - A real photo-analysis POST and physical iPhone Safari test are still required before production acceptance.
 - Do not merge or deploy until the new CI audit and regression checks pass.
+
+
+## Follow-up hardening cycle
+
+- Added a generation-based camera permission gate so late `getUserMedia()` resolutions cannot resurrect a camera stream after navigation, unmount, or backgrounding.
+- Added explicit media-track cleanup and unit tests for stale requests and cleanup failures.
+- Hardened USDA reference ingestion: nutrient values must be actual finite numbers and accepted FDC identifiers must be positive safe integers.
+- Added regression coverage for invalid reference records, partial upstream failures, and the eight-lookup cap.
+- Nutrition scaling now rejects zero, negative, non-finite weights and malformed nutrient inputs instead of silently treating a zero original weight as one gram.
+- The WebKit CI job now runs the deployed-style HTTP smoke suite against its local production server, including homepage, status endpoint and analysis method checks.

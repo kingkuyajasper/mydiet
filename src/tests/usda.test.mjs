@@ -58,3 +58,63 @@ test('USDA service failure falls back to AI estimates without dropping foods',as
     assert.equal(result.items[0].nutrition.calories,300);
   }finally{globalThis.fetch=original;}
 });
+
+
+test('USDA enrichment rejects missing identifiers and non-numeric nutrient values',async()=>{
+  const original=globalThis.fetch;
+  const invalidFoods=[
+    {description:'Chicken, broilers, breast, meat only, cooked, roasted',foodNutrients:[
+      {nutrientId:1008,value:165},{nutrientId:1003,value:31},{nutrientId:1005,value:0},{nutrientId:1004,value:3.6},
+    ]},
+    {fdcId:456,description:'Chicken, broilers, breast, meat only, cooked, roasted',foodNutrients:[
+      {nutrientId:1008,value:null},{nutrientId:1003,value:31},{nutrientId:1005,value:0},{nutrientId:1004,value:3.6},
+    ]},
+  ];
+  let index=0;
+  globalThis.fetch=async()=>new Response(JSON.stringify({foods:[invalidFoods[index++]]}),{status:200});
+  try{
+    for(let i=0;i<invalidFoods.length;i++){
+      const result=await enrichFoodItemsWithUsda([baseItem],'test-key');
+      assert.equal(result.items[0].source,'ai-estimate');
+      assert.equal(result.matchedCount,0);
+    }
+  }finally{globalThis.fetch=original;}
+});
+
+test('USDA enrichment preserves healthy matches when one lookup fails',async()=>{
+  const original=globalThis.fetch;
+  const rice={...baseItem,id:'food-2',name:'white rice',cookingMethod:null,estimatedWeightGrams:100};
+  globalThis.fetch=async(_url,options)=>{
+    const query=JSON.parse(options.body).query;
+    if(query.includes('chicken'))return new Response('upstream error',{status:503});
+    return new Response(JSON.stringify({foods:[{
+      fdcId:789,description:'Rice, white, long-grain, regular, cooked',
+      foodNutrients:[
+        {nutrientId:1008,value:130},{nutrientId:1003,value:2.7},
+        {nutrientId:1005,value:28},{nutrientId:1004,value:0.3},
+      ],
+    }]}),{status:200});
+  };
+  try{
+    const result=await enrichFoodItemsWithUsda([baseItem,rice],'test-key');
+    assert.equal(result.status,'partial');
+    assert.equal(result.items[0].source,'ai-estimate');
+    assert.equal(result.items[1].source,'usda-reference');
+    assert.equal(result.matchedCount,1);
+  }finally{globalThis.fetch=original;}
+});
+
+test('USDA enrichment caps external lookups at eight and preserves overflow items',async()=>{
+  const original=globalThis.fetch;
+  let calls=0;
+  globalThis.fetch=async()=>{calls+=1;throw new Error('simulated upstream failure');};
+  const items=Array.from({length:9},(_,index)=>({...baseItem,id:'food-'+index,name:'food '+index}));
+  try{
+    const result=await enrichFoodItemsWithUsda(items,'test-key');
+    assert.equal(calls,8);
+    assert.equal(result.items.length,9);
+    assert.equal(result.skippedCount,1);
+    assert.equal(result.items[8].source,'ai-estimate');
+    assert.equal(result.status,'unavailable');
+  }finally{globalThis.fetch=original;}
+});

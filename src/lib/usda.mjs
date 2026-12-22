@@ -28,9 +28,10 @@ function isConfidentMatch(query,description,score){
 }
 
 function nutrientValue(food,nutrientId,nutrientNumber){
-  const entry=(food.foodNutrients||[]).find(item=>Number(item.nutrientId)===nutrientId||String(item.nutrientNumber)===nutrientNumber);
-  const value=Number(entry?.value);
-  return Number.isFinite(value)&&value>=0?value:null;
+  const nutrients=Array.isArray(food?.foodNutrients)?food.foodNutrients:[];
+  const entry=nutrients.find(item=>Number(item?.nutrientId)===nutrientId||String(item?.nutrientNumber)===nutrientNumber);
+  const value=entry?.value;
+  return typeof value==='number'&&Number.isFinite(value)&&value>=0?value:null;
 }
 
 function extractNutritionPer100g(food){
@@ -64,6 +65,9 @@ async function lookupItem(item,apiKey){
     .filter(entry=>isConfidentMatch(item.name,entry.food.description||'',entry.score))
     .sort((a,b)=>b.score-a.score);
   for(const candidate of candidates){
+    const fdcId=Number(candidate.food.fdcId);
+    const description=candidate.food.description;
+    if(!Number.isSafeInteger(fdcId)||fdcId<=0||typeof description!=='string'||!description.trim())continue;
     const referencePer100g=extractNutritionPer100g(candidate.food);
     if(!referencePer100g)continue;
     const referenceForPortion=scaleNutrition(referencePer100g,100,item.estimatedWeightGrams);
@@ -72,8 +76,8 @@ async function lookupItem(item,apiKey){
       nutrition:referenceForPortion,
       source:'usda-reference',
       usdaMatch:{
-        fdcId:Number(candidate.food.fdcId),
-        description:String(candidate.food.description),
+        fdcId,
+        description,
         matchScore:candidate.score,
         referencePer100g,
         referenceForPortion
