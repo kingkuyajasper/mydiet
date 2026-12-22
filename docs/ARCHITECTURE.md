@@ -14,11 +14,11 @@ A photograph is evidence for visible food identification and portion cues. It is
 
 - **Application:** Next.js App Router, React and TypeScript under `src/`.
 - **Capture:** Browser camera component in `src/app/CameraCapture.tsx`; camera-track-ended recovery and hold-capture reset are implemented. Capture and photo-library images use the existing `/api/analyze` flow.
-- **Analysis API:** `src/app/api/analyze/route.ts`, server-side OpenAI Responses API integration. The configured model is selected by `OPENAI_MODEL`, defaulting to `gpt-4.1-mini`.
+- **Analysis API:** `src/app/api/analyze/route.ts`, server-side OpenAI Responses API primary with Gemini GenerateContent fallback. Models are selected by `OPENAI_MODEL` (default `gpt-4.1-mini`) and `GEMINI_MODEL` (default `gemini-3.8-flash`). Both provider outputs pass the same server-side Zod schema before use.
 - **Request guards:** `src/lib/request-guards.mjs` checks JPEG/PNG/WebP signatures, MIME consistency and request size, and provides a bounded best-effort in-memory rate limiter. The limiter is per Vercel function instance; it is not authentication or a durable distributed quota.
 - **Response contract:** Server-side Zod validation is supplemented by `src/lib/analysis-contract.mjs` on the client before analysis state is updated.
 - **Annotation:** `src/app/FoodAnnotationOverlay.tsx` uses only valid model-provided normalized bounding boxes. `src/lib/composition.mjs` maps boxes through object-fit contain letterboxing; missing/invalid boxes are not fabricated.
-- **Status API:** `src/app/api/status/route.ts`.
+- **Status API:** `src/app/api/status/route.ts`, which performs bounded 1x1-image inference probes against each configured provider and returns only safe availability categories, model identifiers and timings. It never returns API credentials.
 - **Nutrition validation:** deterministic calculations and macro-consistency checks in `src/lib/nutrition-core.mjs`.
 - **Nutrition reference enrichment:** optional USDA FoodData Central matching in `src/lib/usda.mjs`. Unmatched items remain labeled as AI estimates; a USDA match is not guaranteed. The current Production and Preview status endpoints report the nutrition reference as not configured.
 - **Persistence:** browser IndexedDB in `src/lib/db.ts`, with transaction completion/error/abort handling. This is device/browser-local storage, not cloud synchronization.
@@ -30,7 +30,7 @@ A photograph is evidence for visible food identification and portion cues. It is
 1. The user grants camera access through an explicit action or selects an image from the photo library.
 2. The client prepares/compresses the image; the same prepared image is used for preview and analysis.
 3. The client sends the image to `/api/analyze`. The server checks request size, declared MIME and actual JPEG/PNG/WebP signature, assigns a request ID and applies a best-effort per-instance rate limit.
-4. The server invokes the configured OpenAI vision model using a server-side secret, with two bounded provider attempts and 20-second request timeouts. It validates model output against the shared schema and returns sanitized errors with request IDs.
+4. The server calls OpenAI first and makes up to two bounded attempts for transient failures. If OpenAI is unavailable, rate-limited, misconfigured or returns invalid structured output, it tries Gemini using the same image and prompt. Each provider attempt has a 12-second timeout. Both outputs are parsed and validated against the same schema before continuing. Safe structured events record provider, model, category, HTTP status, attempt and duration without logging credentials, prompts or images.
 5. Deterministic nutrition calculations and macro-consistency checks run. Optional USDA enrichment may replace an estimate only when a sufficiently confident match with required nutrient data is available. Production currently reports USDA reference configuration as false, so production results remain AI estimates.
 6. The client validates the returned response contract. Valid model-provided normalized boxes are mapped to the displayed image geometry; missing/invalid boxes are not invented.
 7. The user reviews and may adjust estimated portions and nutrition before saving. Synchronous UI guards reduce duplicate analysis and save submissions.
@@ -41,7 +41,7 @@ A photograph is evidence for visible food identification and portion cues. It is
 The following are future work, not current capabilities:
 
 - Supabase Auth, PostgreSQL persistence, private object storage, RLS, authenticated user identity, durable quotas or cross-device synchronization.
-- Gemini as the active vision provider.
+- Fully guaranteed provider availability; inference probes indicate current provider readiness, not future request success.
 - An Expo / React Native mobile client.
 - Guaranteed USDA matches for every food; Production and Preview currently report the USDA reference as not configured.
 - Server-side account-linked meal history.
@@ -65,7 +65,7 @@ Do not describe proposed architecture as deployed functionality. Any provider or
 
 ## Security and reliability
 
-- Keep provider and USDA keys server-side in Vercel environment variables.
+- Keep OpenAI, Gemini and USDA keys server-side in Vercel environment variables. The `/api/status` endpoint performs a small text-plus-image inference probe for each configured vision provider and returns no secrets.
 - Never commit `.env`, API keys, service-role keys, access tokens or production data.
 - Validate uploaded media type, size, actual file signature, structured model output and numeric ranges.
 - Apply bounded provider timeouts/retries and sanitized error handling.
