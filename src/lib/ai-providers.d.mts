@@ -57,6 +57,7 @@ export function probeProvider(args: {
   apiKey?: string;
   model?: string;
   timeoutMs?: number;
+  maxOutputTokens?: number;
   fetchImpl?: typeof fetch;
 }): Promise<{
   provider: AIProvider;
