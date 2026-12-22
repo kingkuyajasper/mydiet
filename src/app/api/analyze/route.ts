@@ -127,7 +127,7 @@ export async function POST(request:Request){
     providers:publicFailures
    },status,retryable?{'Retry-After':'3'}:{});
   }
-  const checkedData=providerResult.data;
+  const checkedData=providerResult.data as ReturnType<typeof analysisSchema.parse>;
   const baseItems=checkedData.items.map((item,index)=>({...item,id:item.id||`food-${index+1}`,source:'ai-estimate' as const}));
   if(!baseItems.length)return json({
    error:'No clearly identifiable food was found. Try a closer photo with better lighting.',
