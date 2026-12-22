@@ -75,6 +75,7 @@ export async function requestProvider({
   mimeType,
   imageBase64,
   timeoutMs = 12_000,
+  maxOutputTokens = 5000,
   fetchImpl = fetch,
 }) {
   const resolvedModel = (model || (provider === 'gemini' ? DEFAULT_GEMINI_MODEL : DEFAULT_OPENAI_MODEL)).trim();
@@ -94,7 +95,7 @@ export async function requestProvider({
       contents: [{ role: 'user', parts }],
       generationConfig: {
         responseMimeType: 'application/json',
-        maxOutputTokens: 5000,
+        maxOutputTokens,
         thinkingConfig: { thinkingLevel: 'LOW' },
       },
     };
@@ -109,7 +110,7 @@ export async function requestProvider({
       model: resolvedModel,
       input: [{ role: 'user', content }],
       text: { format: { type: 'json_object' } },
-      max_output_tokens: 5000,
+      max_output_tokens: maxOutputTokens,
     };
   } else {
     return {
@@ -299,6 +300,7 @@ export async function probeProvider({
     mimeType: 'image/png',
     imageBase64: PROBE_IMAGE_BASE64,
     timeoutMs,
+    maxOutputTokens: 128,
     fetchImpl,
   });
   const durationMs = Math.max(0, Date.now() - startedAt);
