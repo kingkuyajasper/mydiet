@@ -46,3 +46,10 @@ npm run build
 - Do not promote to production until automated checks, real photo-analysis verification and physical iPhone acceptance pass.
 
 See [Source Control Rules](SOURCE_CONTROL.md), [Recovery Status](RECOVERY_STATUS.md), and [Execution Plan](docs/EXECUTION_PLAN.md).
+
+## Engineering governance
+
+- [Engineering Runbook](docs/ENGINEERING_RUNBOOK.md)
+- [UI Integration Contract](docs/DESIGN_INTEGRATION_CONTRACT.md)
+- [Production Release Checklist](docs/RELEASE_CHECKLIST.md)
+- [Security Policy](SECURITY.md)
