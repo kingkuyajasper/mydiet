@@ -13,6 +13,15 @@ function getAbortSignal(timeoutMs) {
     : undefined;
 }
 
+function retryAfterMilliseconds(headers) {
+  const raw = headers?.get?.('retry-after');
+  if (!raw) return null;
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.ceil(seconds * 1000);
+  const date = Date.parse(raw);
+  return Number.isFinite(date) ? Math.max(0, date - Date.now()) : null;
+}
+
 function providerCodeFrom(payload) {
   const candidate = payload?.error?.status || payload?.error?.code || payload?.error?.type;
   return typeof candidate === 'string'
@@ -140,6 +149,7 @@ export async function requestProvider({
         model: resolvedModel,
         status: response.status,
         providerCode: providerCodeFrom(payload),
+        retryAfterMs: retryAfterMilliseconds(response.headers),
         ...classifyProviderFailure({ status: response.status }),
         outputText: '',
       };
@@ -191,14 +201,18 @@ export async function runProviderSequence({
   requestId,
   timeoutMs = 12_000,
   attempts = 2,
+  maxTotalDurationMs = 50_000,
   fetchImpl = fetch,
   sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
+  random = Math.random,
   validateOutput = outputText => ({ success: true, value: outputText }),
   onEvent = () => {},
 }) {
   const failures = [];
+  const sequenceStartedAt = Date.now();
+  const boundedProviders = providers.slice(0, 2);
 
-  for (const config of providers) {
+  for (const config of boundedProviders) {
     const provider = config.provider;
     const model = (config.model || (provider === 'gemini' ? DEFAULT_GEMINI_MODEL : DEFAULT_OPENAI_MODEL)).trim();
 
@@ -212,7 +226,9 @@ export async function runProviderSequence({
       continue;
     }
 
-    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    for (let attempt = 1; attempt <= Math.min(3, Math.max(1, attempts)); attempt += 1) {
+      const remainingMs = maxTotalDurationMs - (Date.now() - sequenceStartedAt);
+      if (remainingMs <= 0) break;
       const startedAt = Date.now();
       const result = await requestProvider({
         provider,
@@ -221,7 +237,7 @@ export async function runProviderSequence({
         prompt,
         mimeType,
         imageBase64,
-        timeoutMs,
+        timeoutMs: Math.max(1, Math.min(timeoutMs, remainingMs)),
         fetchImpl,
       });
       const durationMs = Math.max(0, Date.now() - startedAt);
@@ -230,12 +246,19 @@ export async function runProviderSequence({
         const failure = {
           provider, model, status: result.status, providerCode: result.providerCode,
           category: result.category, retryable: result.retryable, attempt, durationMs,
+          retryAfterMs: result.retryAfterMs ?? null,
         };
         failures.push(failure);
         onEvent({ event: 'ai_provider_attempt_failed', requestId, ...failure });
-        if (result.retryable && attempt < attempts) {
-          await sleep(Math.min(900, 300 * attempt));
-          continue;
+        if (result.retryable && attempt < Math.min(3, Math.max(1, attempts))) {
+          const remainingAfterCall = maxTotalDurationMs - (Date.now() - sequenceStartedAt);
+          const exponentialDelay = Math.min(4_000, 300 * (2 ** (attempt - 1)));
+          const jitteredDelay = Math.round(exponentialDelay * (0.5 + Math.max(0, Math.min(1, random()))));
+          const delayMs = result.retryAfterMs == null ? jitteredDelay : Math.max(jitteredDelay, result.retryAfterMs);
+          if (delayMs < remainingAfterCall) {
+            await sleep(delayMs);
+            continue;
+          }
         }
         break;
       }
@@ -310,6 +333,7 @@ export async function probeProvider({
     configured: true,
     available: result.ok,
     category: result.ok ? null : result.category,
+    providerCode: result.ok ? null : result.providerCode,
     status: result.status,
     durationMs,
   };
