@@ -15,6 +15,23 @@ export async function GET(){
   probeProvider({provider:'openai',apiKey:openaiKey,model:openaiModel,timeoutMs:12_000}),
   probeProvider({provider:'gemini',apiKey:geminiKey,model:geminiModel,timeoutMs:12_000})
  ]);
+ for(const probe of [openai,gemini]){
+  const event={
+   event:probe.available?'ai_provider_health_probe_succeeded':'ai_provider_health_probe_failed',
+   provider:probe.provider,
+   model:probe.model,
+   status:probe.status,
+   category:probe.category,
+   providerCode:probe.providerCode,
+   providerParam:probe.providerParam,
+   providerMessageCategory:probe.providerMessageCategory,
+   providerRequestId:probe.providerRequestId,
+   durationMs:probe.durationMs
+  };
+  if(probe.available)console.info(JSON.stringify(event));
+  else console.warn(JSON.stringify(event));
+ }
+
  const analysisAvailable=openai.available||gemini.available;
  const providersByName={openai,gemini};
  const activeProvider=providersByName[primaryProvider].available
