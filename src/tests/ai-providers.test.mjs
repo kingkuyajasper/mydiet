@@ -18,10 +18,11 @@ const geminiSuccess = () => ({
   status: 200,
   json: async () => ({ candidates: [{ content: { parts: [{ text: validJson }] } }] }),
 });
-const failed = (status, code = 'test_error') => ({
+const failed = (status, code = 'test_error', message = 'This private message must never be logged.') => ({
   ok: false,
   status,
-  json: async () => ({ error: { code, message: 'This private message must never be logged.' } }),
+  headers: { get: name => name.toLowerCase() === 'x-request-id' ? 'req-provider-123' : null },
+  json: async () => ({ error: { code, message, param: 'input[0].content[1]' } }),
 });
 const validateJson = raw => {
   try { return { success: true, value: JSON.parse(raw) }; }
@@ -310,4 +311,24 @@ test('configured provider order supports Gemini-primary and OpenAI-fallback', as
   assert.equal(result.ok, true);
   if (result.ok) assert.equal(result.provider, 'openai');
   assert.deepEqual(order, ['gemini', 'openai']);
+});
+
+
+test('provider failures retain safe request diagnostics without logging raw provider messages', async () => {
+  const result = await requestProvider({
+    provider: 'openai',
+    apiKey: 'openai-test-secret',
+    model: 'gpt-4.1-mini',
+    prompt: 'Return JSON.',
+    mimeType: 'image/jpeg',
+    imageBase64: 'aW1hZ2U=',
+    fetchImpl: async () => failed(400, 'invalid_request_error', 'Unsupported parameter temperature for this model.'),
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.providerRequestId, 'req-provider-123');
+  assert.equal(result.providerCode, 'invalid_request_error');
+  assert.equal(result.providerParam, 'input[0].content[1]');
+  assert.equal(result.providerMessageCategory, 'unsupported_parameter');
+  assert.equal(JSON.stringify(result).includes('Unsupported parameter temperature'), false);
+  assert.equal(JSON.stringify(result).includes('openai-test-secret'), false);
 });
