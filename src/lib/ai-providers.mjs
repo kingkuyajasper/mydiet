@@ -22,6 +22,11 @@ function retryAfterMilliseconds(headers) {
   return Number.isFinite(date) ? Math.max(0, date - Date.now()) : null;
 }
 
+function providerParamFrom(payload) {
+  const value = payload?.error?.param;
+  return typeof value === 'string' ? value.replace(/[^a-zA-Z0-9_.[\]-]/g, '').slice(0, 100) : null;
+}
+
 function providerCodeFrom(payload) {
   const candidate = payload?.error?.status || payload?.error?.code || payload?.error?.type;
   return typeof candidate === 'string'
@@ -149,6 +154,7 @@ export async function requestProvider({
         model: resolvedModel,
         status: response.status,
         providerCode: providerCodeFrom(payload),
+        providerParam: providerParamFrom(payload),
         retryAfterMs: retryAfterMilliseconds(response.headers),
         ...classifyProviderFailure({ status: response.status }),
         outputText: '',
@@ -245,6 +251,7 @@ export async function runProviderSequence({
       if (!result.ok) {
         const failure = {
           provider, model, status: result.status, providerCode: result.providerCode,
+          providerParam: result.providerParam ?? null,
           category: result.category, retryable: result.retryable, attempt, durationMs,
           retryAfterMs: result.retryAfterMs ?? null,
         };
@@ -334,6 +341,7 @@ export async function probeProvider({
     available: result.ok,
     category: result.ok ? null : result.category,
     providerCode: result.ok ? null : result.providerCode,
+    providerParam: result.ok ? null : result.providerParam,
     status: result.status,
     durationMs,
   };
