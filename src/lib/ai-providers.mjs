@@ -367,8 +367,10 @@ export async function probeProvider({
     configured: true,
     available: result.ok,
     category: result.ok ? null : result.category,
+    providerRequestId: result.providerRequestId ?? null,
     providerCode: result.ok ? null : result.providerCode,
     providerParam: result.ok ? null : result.providerParam,
+    providerMessageCategory: result.ok ? null : result.providerMessageCategory ?? null,
     status: result.status,
     durationMs,
   };
