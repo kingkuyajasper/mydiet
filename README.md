@@ -5,12 +5,12 @@ Camera-first AI-assisted meal logging. The current application is a Next.js App 
 ## Current stack
 
 - Next.js, React and TypeScript
-- Server-side OpenAI vision analysis through `/api/analyze`
+- Server-side OpenAI vision analysis with Gemini fallback through `/api/analyze`
 - Deterministic nutrition totals and macro-consistency checks
 - Optional USDA FoodData Central enrichment
 - Browser IndexedDB for local meal history
 
-Supabase cloud persistence, account authentication, Gemini provider integration and cross-device sync are not currently implemented. See [Architecture](docs/ARCHITECTURE.md) for the verified baseline and explicit gaps.
+Supabase cloud persistence, account authentication and cross-device sync are not currently implemented. OpenAI is the primary vision provider; Gemini is the configured fallback. See [Architecture](docs/ARCHITECTURE.md) for the verified baseline and explicit gaps.
 
 ## Local development
 
@@ -23,7 +23,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Set `OPENAI_API_KEY` in `.env.local` for local analysis. Optional model configuration uses `OPENAI_MODEL`; optional USDA enrichment uses `USDA_API_KEY`. Never commit `.env.local` or secret values.
+Set `OPENAI_API_KEY` and/or `GEMINI_API_KEY` in `.env.local` for local analysis. Optional model configuration uses `OPENAI_MODEL` and `GEMINI_MODEL`; optional USDA enrichment uses `USDA_API_KEY`. Never commit `.env.local` or secret values.
 
 ## Verification
 
@@ -42,7 +42,7 @@ npm run build
 - Canonical branch: `main`
 - Work through feature branches and pull requests.
 - GitHub Actions runs tests, TypeScript and the production build using the committed lockfile.
-- Vercel previews are not production acceptance.
+- Render is the production host. A successful GitHub build is not production acceptance; verify a real photo-analysis request and physical iPhone Safari before release sign-off.
 - Do not promote to production until automated checks, real photo-analysis verification and physical iPhone acceptance pass.
 
 See [Source Control Rules](SOURCE_CONTROL.md), [Recovery Status](RECOVERY_STATUS.md), and [Execution Plan](docs/EXECUTION_PLAN.md).

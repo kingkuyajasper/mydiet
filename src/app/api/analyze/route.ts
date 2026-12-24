@@ -4,17 +4,19 @@ import {createMemoryRateLimiter,detectImageMime,getRequestClientKey,isDeclaredIm
 import {analysisSchema} from '@/lib/schema';
 import {assessMealMacroConsistency,calculateTotals} from '@/lib/nutrition-core.mjs';
 import {enrichFoodItemsWithUsda} from '@/lib/usda.mjs';
+import {runProviderSequence} from '@/lib/ai-providers.mjs';
 
 export const runtime='nodejs';
 export const maxDuration=60;
 const MAX_BYTES=4*1024*1024;
-const PROVIDER_ATTEMPTS=2;
-const PROVIDER_TIMEOUT_MS=20_000;
 const MAX_REQUEST_BYTES=MAX_BYTES+64*1024;
 // Per-instance abuse guard only. Durable rate limiting and authentication are still required before public launch.
 const rateLimiter=createMemoryRateLimiter({limit:10,windowMs:60_000,maxKeys:2_000});
-const MODEL=(process.env.OPENAI_MODEL||'gpt-4.1-mini').trim();
-const RETRYABLE=new Set([429,500,502,503,504]);
+const OPENAI_MODEL=(process.env.OPENAI_MODEL||'gpt-4.1-mini').trim();
+const GEMINI_MODEL=(process.env.GEMINI_MODEL||'gemini-3.8-flash').trim();
+const PRIMARY_PROVIDER=(process.env.AI_PRIMARY_PROVIDER||'openai').trim().toLowerCase()==='gemini'?'gemini':'openai';
+const PROVIDER_TIMEOUT_MS=12_000;
+const PROVIDER_ATTEMPTS=2;
 const prompt=`You are a careful food-composition estimation system. Analyze only foods visibly supported by the photograph.
 
 Return one JSON object matching this exact shape:
@@ -36,24 +38,17 @@ function parseModelJson(raw:string){
  const clean=raw.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
  return JSON.parse(clean);
 }
-function retryDelay(attempt:number){return Math.round(700*Math.pow(2,attempt)+Math.random()*300);}
-async function requestOpenAI(key:string,mime:string,base64:string,timeoutMs=PROVIDER_TIMEOUT_MS){
- return fetch('https://api.openai.com/v1/responses',{
-  method:'POST',
-  headers:{'Content-Type':'application/json','Authorization':`Bearer ${key}`},
-  body:JSON.stringify({
-   model:MODEL,
-   input:[{role:'user',content:[
-    {type:'input_text',text:prompt},
-    {type:'input_image',image_url:`data:${mime};base64,${base64}`,detail:'high'}
-   ]}],
-   text:{format:{type:'json_object'}},
-   temperature:0.1,
-   max_output_tokens:5000
-  }),
-  signal:AbortSignal.timeout(Math.max(1,Math.min(PROVIDER_TIMEOUT_MS,timeoutMs)))
- });
+
+function validateAnalysisOutput(raw:string){
+ try{
+  const parsed=parseModelJson(raw);
+  const checked=analysisSchema.safeParse(parsed);
+  return checked.success?{success:true as const,value:checked.data}:{success:false as const};
+ }catch{
+  return {success:false as const};
+ }
 }
+
 export async function POST(request:Request){
  const requestId=randomUUID();
  const json=(body:unknown,status=200,headers:Record<string,string>={})=>{
@@ -72,8 +67,6 @@ export async function POST(request:Request){
   if(Number.isFinite(contentLength)&&contentLength>MAX_REQUEST_BYTES){
    return json({error:'Photo upload is too large. Choose a smaller image.',retryable:false,requestId},413);
   }
-  const key=process.env.OPENAI_API_KEY;
-  if(!key)return json({error:'Food analysis is not configured. Add OPENAI_API_KEY to the Vercel Production environment and redeploy.',retryable:false,requestId},503);
   let form:FormData;
   try{form=await request.formData();}
   catch{return json({error:'The photo upload could not be read. Choose a JPEG, PNG, or WebP image.',retryable:false,requestId},400);}
@@ -86,67 +79,114 @@ export async function POST(request:Request){
   if(!['image/jpeg','image/png','image/webp'].includes(mime)||!isDeclaredImageMimeValid(mime,bytes)||detectedMime!==mime){
    return json({error:'The selected file does not match a supported JPEG, PNG, or WebP image.',retryable:false,requestId},415);
   }
-  const base64=Buffer.from(bytes).toString('base64');
-  let response:Response|undefined;
-  let lastStatus=503;
-  for(let attempt=0;attempt<PROVIDER_ATTEMPTS;attempt++){
-   try{
-    response=await requestOpenAI(key,mime,base64,PROVIDER_TIMEOUT_MS);
-    if(response.ok)break;
-    lastStatus=response.status;
-    await response.body?.cancel().catch(()=>undefined);
-    if(!RETRYABLE.has(response.status))return json({error:'The analysis provider rejected the request. Check server-side provider configuration.',retryable:false,providerStatus:response.status,requestId},502);
-   }catch{
-    lastStatus=504;
-   }
-   if(attempt<PROVIDER_ATTEMPTS-1)await new Promise(resolve=>setTimeout(resolve,retryDelay(attempt)));
+  const providerConfigs={
+   openai:{provider:'openai' as const,apiKey:(process.env.OPENAI_API_KEY||'').trim(),model:OPENAI_MODEL},
+   gemini:{provider:'gemini' as const,apiKey:(process.env.GEMINI_API_KEY||'').trim(),model:GEMINI_MODEL}
+  };
+  const configuredProviders=PRIMARY_PROVIDER==='gemini'
+   ?[providerConfigs.gemini,providerConfigs.openai]
+   :[providerConfigs.openai,providerConfigs.gemini];
+  if(!configuredProviders.some(provider=>Boolean(provider.apiKey))){
+   return json({
+    error:'Food analysis is not configured. Configure OPENAI_API_KEY or GEMINI_API_KEY in the server deployment environment and redeploy.',
+    retryable:false,
+    requestId,
+    providers:configuredProviders.map(provider=>({provider:provider.provider,category:'missing_credentials'}))
+   },503);
   }
-  if(!response?.ok)return json({error:'OpenAI is temporarily overloaded or unreachable. Automatic retries were attempted. Your photo is still selected; wait briefly and try again.',retryable:true,providerStatus:lastStatus},503,{'Retry-After':'3'});
-  const payload=await response.json().catch(()=>null);
-  const raw=payload?.output?.flatMap((item:{content?:Array<{type?:string;text?:string}>})=>item.content||[]).filter((part:{type?:string})=>part.type==='output_text').map((part:{text?:string})=>part.text||'').join('').trim();
-  if(!raw)return json({error:'OpenAI returned no analysis. Try a clearer photo.',retryable:true,model:MODEL},502);
-  let parsed:unknown;
-  try{parsed=parseModelJson(raw);}catch{return json({error:'OpenAI returned malformed nutrition data. Retry the photo.',retryable:true,model:MODEL},502);}
-  const checked=analysisSchema.safeParse(parsed);
-  if(!checked.success)return json({error:'The nutrition response did not pass validation. Retry with a clearer photo.',details:checked.error.issues.slice(0,4).map(i=>i.message),retryable:true,model:MODEL},502);
-  const baseItems=checked.data.items.map((item,index)=>({...item,id:item.id||`food-${index+1}`,source:'ai-estimate' as const}));
-  if(!baseItems.length)return json({error:'No clearly identifiable food was found. Try a closer photo with better lighting.',uncertainties:checked.data.uncertainties},422);
+  const base64=Buffer.from(bytes).toString('base64');
+  const providerResult=await runProviderSequence({
+   providers:configuredProviders,
+   prompt,
+   mimeType:mime,
+   imageBase64:base64,
+   requestId,
+   timeoutMs:PROVIDER_TIMEOUT_MS,
+   attempts:PROVIDER_ATTEMPTS,
+   maxTotalDurationMs:50_000,
+   validateOutput:validateAnalysisOutput,
+   onEvent:event=>{
+    const line=JSON.stringify(event);
+    if(event.event==='ai_provider_success')console.info(line);
+    else console.warn(line);
+   }
+  });
+  if(!providerResult.ok){
+   const retryable=providerResult.failures.some(failure=>failure.retryable);
+   const hasConfiguredProvider=configuredProviders.some(provider=>Boolean(provider.apiKey));
+   const status=retryable?503:hasConfiguredProvider?502:503;
+   const publicFailures=providerResult.failures.map(({provider,model,status,category,attempt,durationMs})=>({
+    provider,model,status,category,attempt,durationMs
+   }));
+   console.error(JSON.stringify({
+    event:'meal_analysis_all_providers_failed',
+    requestId,
+    failures:publicFailures
+   }));
+   return json({
+    error:hasConfiguredProvider
+     ?'All configured food-analysis providers failed. Your photo is still selected; retry shortly.'
+     :'Food analysis is not configured. Configure at least one provider API key in the server deployment environment.',
+    retryable,
+    requestId,
+    providers:publicFailures
+   },status,retryable?{'Retry-After':'3'}:{});
+  }
+  const checkedData=providerResult.data as ReturnType<typeof analysisSchema.parse>;
+  const baseItems=checkedData.items.map((item,index)=>({...item,id:item.id||`food-${index+1}`,source:'ai-estimate' as const}));
+  if(!baseItems.length)return json({
+   error:'No clearly identifiable food was found. Try a closer photo with better lighting.',
+   uncertainties:checkedData.uncertainties,
+   provider:providerResult.provider,
+   model:providerResult.model,
+   requestId
+  },422);
   const referenceResult=await enrichFoodItemsWithUsda(baseItems,process.env.USDA_API_KEY);
   const items=referenceResult.items;
   const totals=calculateTotals(items);
   const nutritionValidation=assessMealMacroConsistency(items);
   const referenceWarnings=referenceResult.status==='not-configured'?[]:items
-    .filter(item=>item.source==='ai-estimate')
-    .map(item=>item.name+': no sufficiently confident USDA reference match; AI estimate retained.');
+   .filter(item=>item.source==='ai-estimate')
+   .map(item=>item.name+': no sufficiently confident USDA reference match; AI estimate retained.');
   const nutritionWarnings=nutritionValidation.items
-    .filter(item=>item.status==='review')
-    .map(item=>item.name+': reported calories differ from the 4/4/9 macro cross-check by '+Math.abs(item.differenceKcal)+' kcal. Values were retained without automatic correction.');
+   .filter(item=>item.status==='review')
+   .map(item=>item.name+': reported calories differ from the 4/4/9 macro cross-check by '+Math.abs(item.differenceKcal)+' kcal. Values were retained without automatic correction.');
   if(nutritionValidation.total.status==='review'){
-    nutritionWarnings.push('Meal total: reported calories differ from the 4/4/9 macro cross-check by '+Math.abs(nutritionValidation.total.differenceKcal)+' kcal. Values were retained without automatic correction.');
+   nutritionWarnings.push('Meal total: reported calories differ from the 4/4/9 macro cross-check by '+Math.abs(nutritionValidation.total.differenceKcal)+' kcal. Values were retained without automatic correction.');
   }
+  console.info(JSON.stringify({
+   event:'meal_analysis_completed',
+   requestId,
+   provider:providerResult.provider,
+   model:providerResult.model,
+   failoverCount:providerResult.failures.filter(failure=>failure.category!=='missing_credentials').length,
+   itemCount:items.length
+  }));
   return json({
-    ...checked.data,
-    items,
-    totals,
-    nutritionValidation,
-    nutritionReference:{provider:'USDA FoodData Central',status:referenceResult.status,matchedCount:referenceResult.matchedCount,skippedCount:referenceResult.skippedCount},
-    uncertainties:[...checked.data.uncertainties,...referenceWarnings,...nutritionWarnings].slice(0,24),
-    nutritionBasis:referenceResult.matchedCount>0
-      ? 'USDA FoodData Central normalized '+referenceResult.matchedCount+' food item(s). Unmatched foods remain AI estimates; all portion weights remain visual estimates.'
-      : referenceResult.status==='not-configured'
-        ? 'AI visual estimate; USDA FoodData Central is not configured.'
-        : referenceResult.status==='unavailable'
-          ? 'USDA FoodData Central was unavailable; AI visual estimates were retained.'
-          : 'AI visual estimate; no sufficiently confident USDA reference match was found.',
-    createdAt:new Date().toISOString(),
-    model:MODEL
+   ...checkedData,
+   items,
+   totals,
+   nutritionValidation,
+   nutritionReference:{provider:'USDA FoodData Central',status:referenceResult.status,matchedCount:referenceResult.matchedCount,skippedCount:referenceResult.skippedCount},
+   uncertainties:[...checkedData.uncertainties,...referenceWarnings,...nutritionWarnings].slice(0,24),
+   nutritionBasis:referenceResult.matchedCount>0
+    ? 'USDA FoodData Central normalized '+referenceResult.matchedCount+' food item(s). Unmatched foods remain AI estimates; all portion weights remain visual estimates.'
+    : referenceResult.status==='not-configured'
+     ? 'AI visual estimate; USDA FoodData Central is not configured.'
+     : referenceResult.status==='unavailable'
+      ? 'USDA FoodData Central was unavailable; AI visual estimates were retained.'
+      : 'AI visual estimate; no sufficiently confident USDA reference match was found.',
+   createdAt:new Date().toISOString(),
+   model:providerResult.model,
+   provider:providerResult.provider,
+   requestId
   },200);
  }catch(error){
   const timedOut=error instanceof Error&&(error.name==='TimeoutError'||error.name==='AbortError');
   const errorType=error instanceof Error?error.name:'UnknownError';
-  console.warn(JSON.stringify({event:'meal_analysis_request_failed',requestId,errorType,timedOut}));
+  console.error(JSON.stringify({event:'meal_analysis_request_failed',requestId,errorType,timedOut}));
   return json({
-   error:timedOut?'Analysis timed out after retrying. Your photo is still selected; try again shortly.':'The analysis service encountered an unexpected error. Your photo was not saved; retry the request.',
+   error:timedOut?'Analysis timed out. Your photo is still selected; try again shortly.':'The analysis service encountered an unexpected error. Your photo was not saved; retry the request.',
    retryable:true,
    requestId
   },timedOut?504:500);

@@ -16,7 +16,13 @@ test('deployed MyDiet HTTP smoke checks',options,async t=>{
     const body=await response.json();
     assert.equal(typeof body.aiConfigured,'boolean');
     assert.equal(typeof body.modelAvailable,'boolean');
+    assert.equal(typeof body.analysisAvailable,'boolean');
     assert.equal(typeof body.model,'string');
+    assert.equal(typeof body.providers?.openai?.available,'boolean');
+    assert.equal(typeof body.providers?.gemini?.available,'boolean');
+    assert.equal(body.activeProvider === null || ['openai','gemini'].includes(body.activeProvider),true);
+    const serialized=JSON.stringify(body);
+    assert.equal(/(?:sk-[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{20,})/.test(serialized),false,'status response must never contain API credentials');
     assert.equal(Object.keys(body).some(key=>/key|secret|token/i.test(key)),false);
   });
 
