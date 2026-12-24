@@ -34,6 +34,25 @@ function providerCodeFrom(payload) {
     : null;
 }
 
+function providerRequestIdFrom(headers) {
+  for (const name of ['x-request-id', 'request-id', 'x-goog-request-id']) {
+    const value = headers?.get?.(name);
+    if (typeof value === 'string' && /^[a-zA-Z0-9._:-]{1,128}$/.test(value)) return value;
+  }
+  return null;
+}
+
+function providerMessageCategoryFrom(payload) {
+  const message = typeof payload?.error?.message === 'string' ? payload.error.message : '';
+  if (/unsupported|unknown parameter|unrecognized field/i.test(message)) return 'unsupported_parameter';
+  if (/model.{0,30}(not found|unavailable|does not exist|not available)/i.test(message)) return 'model_unavailable';
+  if (/image|mime|base64|media type/i.test(message)) return 'image_input_rejected';
+  if (/json|structured output|response format/i.test(message)) return 'structured_output_rejected';
+  if (/quota|billing|insufficient.{0,20}(credit|quota)/i.test(message)) return 'quota_or_billing';
+  if (/api key|authentication|unauthorized/i.test(message)) return 'authentication';
+  return message ? 'provider_error' : null;
+}
+
 export function classifyProviderFailure({ status, errorName } = {}) {
   if (errorName === 'TimeoutError' || errorName === 'AbortError' || status === 408) {
     return { category: 'timeout', retryable: true };
@@ -146,6 +165,7 @@ export async function requestProvider({
       ...(signal ? { signal } : {}),
       cache: 'no-store',
     });
+    const providerRequestId = providerRequestIdFrom(response.headers);
     const payload = await readJson(response);
     if (!response.ok) {
       return {
@@ -153,8 +173,10 @@ export async function requestProvider({
         provider,
         model: resolvedModel,
         status: response.status,
+        providerRequestId,
         providerCode: providerCodeFrom(payload),
         providerParam: providerParamFrom(payload),
+        providerMessageCategory: providerMessageCategoryFrom(payload),
         retryAfterMs: retryAfterMilliseconds(response.headers),
         ...classifyProviderFailure({ status: response.status }),
         outputText: '',
@@ -168,7 +190,9 @@ export async function requestProvider({
         provider,
         model: resolvedModel,
         status: response.status,
+        providerRequestId,
         providerCode: providerCodeFrom(payload),
+        providerMessageCategory: providerMessageCategoryFrom(payload),
         category: 'empty_model_response',
         retryable: false,
         outputText: '',
@@ -180,6 +204,7 @@ export async function requestProvider({
       provider,
       model: resolvedModel,
       status: response.status,
+      providerRequestId,
       providerCode: null,
       category: null,
       retryable: false,
@@ -250,8 +275,9 @@ export async function runProviderSequence({
 
       if (!result.ok) {
         const failure = {
-          provider, model, status: result.status, providerCode: result.providerCode,
-          providerParam: result.providerParam ?? null,
+          provider, model, status: result.status, providerRequestId: result.providerRequestId ?? null,
+          providerCode: result.providerCode, providerParam: result.providerParam ?? null,
+          providerMessageCategory: result.providerMessageCategory ?? null,
           category: result.category, retryable: result.retryable, attempt, durationMs,
           retryAfterMs: result.retryAfterMs ?? null,
         };
@@ -292,6 +318,7 @@ export async function runProviderSequence({
         provider,
         model,
         status: result.status,
+        providerRequestId: result.providerRequestId ?? null,
         attempt,
         durationMs,
         failoverCount: failures.filter(item => item.category !== 'missing_credentials').length,
