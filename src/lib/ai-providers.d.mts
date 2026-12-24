@@ -24,6 +24,7 @@ export interface ProviderFailure {
   model: string;
   status: number | null;
   providerCode: string | null;
+  providerParam?: string | null;
   category: ProviderFailureCategory;
   retryable: boolean;
   attempt: number;
@@ -69,6 +70,7 @@ export function probeProvider(args: {
   available: boolean;
   category: ProviderFailureCategory | null;
   providerCode?: string | null;
+  providerParam?: string | null;
   status?: number | null;
   durationMs: number;
 }>;
