@@ -115,8 +115,8 @@ export async function POST(request:Request){
    const retryable=providerResult.failures.some(failure=>failure.retryable);
    const hasConfiguredProvider=configuredProviders.some(provider=>Boolean(provider.apiKey));
    const status=retryable?503:hasConfiguredProvider?502:503;
-   const publicFailures=providerResult.failures.map(({provider,model,status,category,attempt,durationMs})=>({
-    provider,model,status,category,attempt,durationMs
+   const publicFailures=providerResult.failures.map(({provider,model,status,providerRequestId,providerCode,providerParam,providerMessageCategory,category,attempt,durationMs})=>({
+    provider,model,status,providerRequestId,providerCode,providerParam,providerMessageCategory,category,attempt,durationMs
    }));
    console.error(JSON.stringify({
     event:'meal_analysis_all_providers_failed',
