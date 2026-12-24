@@ -28,6 +28,7 @@ export interface ProviderFailure {
   retryable: boolean;
   attempt: number;
   durationMs: number;
+  retryAfterMs?: number | null;
 }
 
 export function classifyProviderFailure(input?: {
@@ -43,6 +44,8 @@ export function runProviderSequence<T = unknown>(args: {
   requestId?: string;
   timeoutMs?: number;
   attempts?: number;
+  maxTotalDurationMs?: number;
+  random?: () => number;
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
   validateOutput?: (outputText: string) => { success: boolean; value?: T };
@@ -65,6 +68,7 @@ export function probeProvider(args: {
   configured: boolean;
   available: boolean;
   category: ProviderFailureCategory | null;
+  providerCode?: string | null;
   status?: number | null;
   durationMs: number;
 }>;
