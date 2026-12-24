@@ -14,6 +14,7 @@ const MAX_REQUEST_BYTES=MAX_BYTES+64*1024;
 const rateLimiter=createMemoryRateLimiter({limit:10,windowMs:60_000,maxKeys:2_000});
 const OPENAI_MODEL=(process.env.OPENAI_MODEL||'gpt-4.1-mini').trim();
 const GEMINI_MODEL=(process.env.GEMINI_MODEL||'gemini-3.8-flash').trim();
+const PRIMARY_PROVIDER=(process.env.AI_PRIMARY_PROVIDER||'openai').trim().toLowerCase()==='gemini'?'gemini':'openai';
 const PROVIDER_TIMEOUT_MS=12_000;
 const PROVIDER_ATTEMPTS=2;
 const prompt=`You are a careful food-composition estimation system. Analyze only foods visibly supported by the photograph.
@@ -78,13 +79,16 @@ export async function POST(request:Request){
   if(!['image/jpeg','image/png','image/webp'].includes(mime)||!isDeclaredImageMimeValid(mime,bytes)||detectedMime!==mime){
    return json({error:'The selected file does not match a supported JPEG, PNG, or WebP image.',retryable:false,requestId},415);
   }
-  const configuredProviders=[
-   {provider:'openai' as const,apiKey:(process.env.OPENAI_API_KEY||'').trim(),model:OPENAI_MODEL},
-   {provider:'gemini' as const,apiKey:(process.env.GEMINI_API_KEY||'').trim(),model:GEMINI_MODEL}
-  ];
+  const providerConfigs={
+   openai:{provider:'openai' as const,apiKey:(process.env.OPENAI_API_KEY||'').trim(),model:OPENAI_MODEL},
+   gemini:{provider:'gemini' as const,apiKey:(process.env.GEMINI_API_KEY||'').trim(),model:GEMINI_MODEL}
+  };
+  const configuredProviders=PRIMARY_PROVIDER==='gemini'
+   ?[providerConfigs.gemini,providerConfigs.openai]
+   :[providerConfigs.openai,providerConfigs.gemini];
   if(!configuredProviders.some(provider=>Boolean(provider.apiKey))){
    return json({
-    error:'Food analysis is not configured. Add OPENAI_API_KEY or GEMINI_API_KEY to the Render service environment and redeploy.',
+    error:'Food analysis is not configured. Configure OPENAI_API_KEY or GEMINI_API_KEY in the server deployment environment and redeploy.',
     retryable:false,
     requestId,
     providers:configuredProviders.map(provider=>({provider:provider.provider,category:'missing_credentials'}))
@@ -99,6 +103,7 @@ export async function POST(request:Request){
    requestId,
    timeoutMs:PROVIDER_TIMEOUT_MS,
    attempts:PROVIDER_ATTEMPTS,
+   maxTotalDurationMs:50_000,
    validateOutput:validateAnalysisOutput,
    onEvent:event=>{
     const line=JSON.stringify(event);
@@ -121,7 +126,7 @@ export async function POST(request:Request){
    return json({
     error:hasConfiguredProvider
      ?'All configured food-analysis providers failed. Your photo is still selected; retry shortly.'
-     :'Food analysis is not configured. Add at least one provider API key to the Render service environment.',
+     :'Food analysis is not configured. Configure at least one provider API key in the server deployment environment.',
     retryable,
     requestId,
     providers:publicFailures
