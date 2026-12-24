@@ -9,20 +9,28 @@ export async function GET(){
  const geminiKey=(process.env.GEMINI_API_KEY||'').trim();
  const openaiModel=(process.env.OPENAI_MODEL||'gpt-4.1-mini').trim();
  const geminiModel=(process.env.GEMINI_MODEL||'gemini-3.8-flash').trim();
+ const primaryProvider=(process.env.AI_PRIMARY_PROVIDER||'openai').trim().toLowerCase()==='gemini'?'gemini':'openai';
 
  const [openai,gemini]=await Promise.all([
-  probeProvider({provider:'openai',apiKey:openaiKey,model:openaiModel,timeoutMs:7000}),
-  probeProvider({provider:'gemini',apiKey:geminiKey,model:geminiModel,timeoutMs:7000})
+  probeProvider({provider:'openai',apiKey:openaiKey,model:openaiModel,timeoutMs:12_000}),
+  probeProvider({provider:'gemini',apiKey:geminiKey,model:geminiModel,timeoutMs:12_000})
  ]);
  const analysisAvailable=openai.available||gemini.available;
- const activeProvider=openai.available?'openai':gemini.available?'gemini':null;
+ const providersByName={openai,gemini};
+ const activeProvider=providersByName[primaryProvider].available
+  ?primaryProvider
+  :providersByName[primaryProvider==='openai'?'gemini':'openai'].available
+   ?(primaryProvider==='openai'?'gemini':'openai')
+   :null;
+ const primaryStatus=providersByName[primaryProvider];
 
  return NextResponse.json({
   aiConfigured:Boolean(openaiKey||geminiKey),
   analysisAvailable,
-  // Backwards-compatible fields: modelAvailable refers to the primary OpenAI model only.
-  modelAvailable:openai.available,
-  model:openai.model,
+  // Backwards-compatible readiness fields now follow the configured primary provider.
+  modelAvailable:primaryStatus.available,
+  model:primaryStatus.model,
+  primaryProvider,
   activeProvider,
   providers:{
    openai:{
@@ -30,6 +38,7 @@ export async function GET(){
     model:openai.model,
     available:openai.available,
     category:openai.category,
+    providerCode:openai.providerCode,
     status:openai.status,
     durationMs:openai.durationMs
    },
@@ -38,6 +47,7 @@ export async function GET(){
     model:gemini.model,
     available:gemini.available,
     category:gemini.category,
+    providerCode:gemini.providerCode,
     status:gemini.status,
     durationMs:gemini.durationMs
    }
