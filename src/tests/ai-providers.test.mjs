@@ -261,3 +261,53 @@ test('unconfigured providers are skipped and reported without blocking an availa
     assert.equal(result.failures[0].category, 'missing_credentials');
   }
 });
+
+test('Retry-After is parsed and takes precedence over exponential jitter', async () => {
+  let calls = 0;
+  const delays = [];
+  const result = await runProviderSequence({
+    providers: [{ provider: 'openai', apiKey: 'openai-secret' }, { provider: 'gemini', apiKey: 'gemini-secret' }],
+    prompt: 'Analyze.',
+    mimeType: 'image/png',
+    imageBase64: 'aW1hZ2U=',
+    attempts: 2,
+    random: () => 0,
+    sleep: async ms => delays.push(ms),
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls === 1) return {
+        ok: false,
+        status: 429,
+        headers: { get: name => name.toLowerCase() === 'retry-after' ? '2' : null },
+        json: async () => ({ error: { code: 'rate_limit_exceeded' } }),
+      };
+      return openAiSuccess();
+    },
+    validateOutput: validateJson,
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(delays, [2000]);
+  assert.equal(calls, 2);
+});
+
+test('configured provider order supports Gemini-primary and OpenAI-fallback', async () => {
+  const order = [];
+  const result = await runProviderSequence({
+    providers: [
+      { provider: 'gemini', apiKey: 'gemini-secret' },
+      { provider: 'openai', apiKey: 'openai-secret' },
+    ],
+    prompt: 'Analyze.',
+    mimeType: 'image/png',
+    imageBase64: 'aW1hZ2U=',
+    attempts: 1,
+    fetchImpl: async url => {
+      order.push(url.includes('generativelanguage.googleapis.com') ? 'gemini' : 'openai');
+      return url.includes('generativelanguage.googleapis.com') ? failed(503) : openAiSuccess();
+    },
+    validateOutput: validateJson,
+  });
+  assert.equal(result.ok, true);
+  if (result.ok) assert.equal(result.provider, 'openai');
+  assert.deepEqual(order, ['gemini', 'openai']);
+});
