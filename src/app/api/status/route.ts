@@ -39,6 +39,7 @@ export async function GET(){
     available:openai.available,
     category:openai.category,
     providerCode:openai.providerCode,
+    providerParam:openai.providerParam,
     status:openai.status,
     durationMs:openai.durationMs
    },
@@ -48,6 +49,7 @@ export async function GET(){
     available:gemini.available,
     category:gemini.category,
     providerCode:gemini.providerCode,
+    providerParam:gemini.providerParam,
     status:gemini.status,
     durationMs:gemini.durationMs
    }
