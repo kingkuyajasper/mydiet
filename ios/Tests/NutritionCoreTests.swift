@@ -25,6 +25,16 @@ final class NutritionCoreTests: XCTestCase {
         XCTAssertEqual(db.search("test reference").first?.id, reference.id)
         XCTAssertTrue(db.search("salmon").isEmpty)
     }
+    func testRealBundledCatalogLoadsAndSearches() throws {
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("MyDietNative/Resources", isDirectory: true)
+        let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        let catalog = try OfflineCatalog.loadCatalog(from: files)
+        XCTAssertEqual(catalog.records.count, 7793)
+        XCTAssertFalse(catalog.search("rice").isEmpty)
+        XCTAssertFalse(catalog.search("chicken").isEmpty)
+        XCTAssertThrowsError(try OfflineCatalog.loadCatalog(from: []))
+        XCTAssertThrowsError(try OfflineCatalog.loadCatalog(from: files + files))
+    }
     func testMacroReviewPreservesCalories() {
         let data = Nutrients(calories: 800, proteinGrams: 0, carbohydrateGrams: 5, fatGrams: 0)
         XCTAssertTrue(data.needsMacroReview)

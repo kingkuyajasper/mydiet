@@ -1,6 +1,6 @@
 name: iPhone Native Demo Build (unsigned)
 on:
-  create:
+  workflow_dispatch:
   push:
     branches: [seth/ios-native-ci]
 permissions:

@@ -81,11 +81,21 @@ struct OfflineCatalog {
     private(set) var records: [FoodReference] = []
     init(records: [FoodReference] = []) { self.records = records }
     static func bundled(in bundle: Bundle = .main) throws -> Self {
-        let urls = (bundle.urls(forResourcesWithExtension: "json", subdirectory: nil) ?? []).filter { $0.lastPathComponent.hasPrefix("food-catalog-") }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        // Foundation returns NSURL on Linux and URL on Apple platforms. Normalize
+        // before accessing path fields, so the same core compiles in both environments.
+        let urls = (bundle.urls(forResourcesWithExtension: "json", subdirectory: nil) ?? []).map { $0 as URL }
+        return try loadCatalog(from: urls)
+    }
+    static func loadCatalog(from resources: [URL]) throws -> Self {
+        let urls = resources.filter { $0.lastPathComponent.hasPrefix("food-catalog-") && $0.pathExtension == "json" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
         guard !urls.isEmpty else { throw CocoaError(.fileNoSuchFile) }
         let decoder = JSONDecoder()
         let data = try urls.flatMap { try decoder.decode([FoodReference].self, from: Data(contentsOf: $0)) }
-        guard !data.isEmpty, Set(data.map(\.id)).count == data.count else { throw CocoaError(.fileReadCorruptFile) }
+        guard !data.isEmpty, Set(data.map(\.id)).count == data.count,
+              data.allSatisfy({ food in
+                  food.id > 0 && !food.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                  [food.per100g.calories, food.per100g.proteinGrams, food.per100g.carbohydrateGrams, food.per100g.fatGrams].allSatisfy { $0.isFinite && $0 >= 0 }
+              }) else { throw CocoaError(.fileReadCorruptFile) }
         return .init(records: data)
     }
     private func tokens(_ s: String) -> Set<String> {

@@ -16,7 +16,7 @@ assert all(p.name in names for p in (root/'MyDietNative').glob('*.swift'))
 assert all(p.name in names for p in (root/'MyDietNative/Resources').glob('*.json'))
 scheme=ET.parse(root/'MyDietNative.xcodeproj/xcshareddata/xcschemes/myDiet.xcscheme');assert all(x.attrib['BlueprintIdentifier'] in o for x in scheme.iter('BuildableReference'))
 print('PASS: Xcode project references, shared scheme, native Swift source files and catalog resources.')
-parser=tree_sitter.Parser(tree_sitter.Language(tree_sitter_swift.language()));files=list(root.rglob('*.swift'))
+parser=tree_sitter.Parser(tree_sitter.Language(tree_sitter_swift.language()));files=[root/'Package.swift', *(root/'MyDietNative').rglob('*.swift'), *(root/'Tests').rglob('*.swift')]
 for p in files: assert not parser.parse(p.read_bytes()).root_node.has_error,p
 print(f'PASS: Swift syntax parser: {len(files)} files (not a typecheck).')
 data=[r for f in (root/'MyDietNative/Resources').glob('*.json') for r in json.loads(f.read_text())]; ids={x['id'] for x in data}; assert len(data)==len(ids)==7793
