@@ -10,7 +10,13 @@ SPARTAN is a camera-first meal logging application. A user captures or selects a
 
 A photograph is evidence for visible food identification and portion cues. It is not a scale. Never present a photo-derived weight as measured or exact.
 
-## Current implementation (verified in repository)
+## Native iPhone app
+
+The [SwiftUI target](../ios/README.md) runs independently of the web deployment. The system camera and Photos picker feed a bounded preview. Foundation Models suggests visible foods on the device. No provider request or API key is used. The same review screen handles suggestions, manual entry, edits, and repeated meals. A user selects each bundled USDA reference and confirms each portion before saving.
+
+The portable Swift package contains nutrition, catalog search, draft validation and the `MealHistory` actor. The actor serializes updates to `Application Support/mydiet-meals-v1.json` using atomic writes with complete file protection on iOS. Failed reads block replacement of the log. Meal snapshots include the selected reference, portion and nutrients. The log contains no photo data and has no sync with the web application.
+
+## Current web implementation
 
 - **Application:** Next.js App Router, React and TypeScript under `src/`.
 - **Capture:** Browser camera component in `src/app/CameraCapture.tsx`; camera-track-ended recovery and hold-capture reset are implemented. Capture and photo-library images use the existing `/api/analyze` flow.

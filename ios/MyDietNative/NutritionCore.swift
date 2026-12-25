@@ -8,45 +8,95 @@ struct Nutrients: Codable, Equatable, Hashable {
     static let zero = Nutrients(calories: 0, proteinGrams: 0, carbohydrateGrams: 0, fatGrams: 0)
 
     private static func rounded(_ n: Double) -> Double { (n * 10).rounded() / 10 }
+    var isValidReference: Bool {
+        (0...1000).contains(calories)
+            && [proteinGrams, carbohydrateGrams, fatGrams].allSatisfy { (0...100).contains($0) }
+    }
     func scaled(toGrams grams: Double) -> Nutrients? {
-        guard grams.isFinite, (1...3000).contains(grams), [calories, proteinGrams, carbohydrateGrams, fatGrams].allSatisfy({ $0.isFinite && $0 >= 0 }) else { return nil }
-        let r = grams / 100
-        return .init(calories: Self.rounded(calories*r), proteinGrams: Self.rounded(proteinGrams*r), carbohydrateGrams: Self.rounded(carbohydrateGrams*r), fatGrams: Self.rounded(fatGrams*r))
+        guard grams.isFinite, (1...3000).contains(grams), isValidReference else { return nil }
+        // Keep decimal half-tenths exact, e.g. 130 kcal × 150.5 g / 100 = 195.65.
+        let portion = Decimal(string: String(grams)) ?? Decimal(grams)
+        func scale(_ value: Double) -> Double {
+            let reference = Decimal(string: String(value)) ?? Decimal(value)
+            var amount = reference * portion / 100
+            var rounded = Decimal()
+            NSDecimalRound(&rounded, &amount, 1, .plain)
+            return NSDecimalNumber(decimal: rounded).doubleValue
+        }
+        return .init(
+            calories: scale(calories), proteinGrams: scale(proteinGrams),
+            carbohydrateGrams: scale(carbohydrateGrams), fatGrams: scale(fatGrams))
     }
     static func + (lhs: Self, rhs: Self) -> Self {
-        .init(calories: rounded(lhs.calories+rhs.calories), proteinGrams: rounded(lhs.proteinGrams+rhs.proteinGrams), carbohydrateGrams: rounded(lhs.carbohydrateGrams+rhs.carbohydrateGrams), fatGrams: rounded(lhs.fatGrams+rhs.fatGrams))
+        .init(
+            calories: rounded(lhs.calories + rhs.calories),
+            proteinGrams: rounded(lhs.proteinGrams + rhs.proteinGrams),
+            carbohydrateGrams: rounded(lhs.carbohydrateGrams + rhs.carbohydrateGrams),
+            fatGrams: rounded(lhs.fatGrams + rhs.fatGrams))
     }
-    var macroEnergyKcal: Double { Self.rounded(4*proteinGrams + 4*carbohydrateGrams + 9*fatGrams) }
-    var needsMacroReview: Bool { abs(calories-macroEnergyKcal) > max(25, Self.rounded(calories*0.12)) }
+    var macroEnergyKcal: Double { Self.rounded(4 * proteinGrams + 4 * carbohydrateGrams + 9 * fatGrams) }
+    var needsMacroReview: Bool { abs(calories - macroEnergyKcal) > max(25, Self.rounded(calories * 0.12)) }
 }
 
 struct FoodReference: Codable, Identifiable, Hashable {
-    let id: Int // USDA FoodData Central ID
+    let id: Int  // USDA FoodData Central ID
     let name: String
     let category: String
     let per100g: Nutrients
 }
 
 struct FoodDraft: Identifiable {
-    let id = UUID()
-    var name: String
+    var id = UUID()
+    var name: String { didSet { if name != oldValue { confirmed = false } } }
     var preparation: String
     var uncertainty: String
-    var gramsText: String
-    var reference: FoodReference?
+    var gramsText: String { didSet { if gramsText != oldValue { confirmed = false } } }
+    var reference: FoodReference? { didSet { if reference != oldValue { confirmed = false } } }
     var confirmed = false
+    var original: SavedFood? = nil
     var grams: Double? {
-        guard let n = Double(gramsText.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")), n.isFinite, (1...3000).contains(n) else { return nil }
+        let text = gramsText.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: ",", with: ".")
+        guard text.allSatisfy({ $0.isNumber || $0 == "." }), let n = Double(text),
+            (1...3000).contains(n)
+        else { return nil }
         return n
     }
     var nutrition: Nutrients? {
         guard let grams, let reference else { return nil }
+        if let original, original.grams == grams, original.reference == reference {
+            return original.nutrition
+        }
         return reference.per100g.scaled(toGrams: grams)
     }
-    var canConfirm: Bool { nutrition != nil }
+    static var manual: Self {
+        FoodDraft(name: "", preparation: "", uncertainty: "", gramsText: "", reference: nil)
+    }
+
+    static func suggestion(name: String, preparation: String, uncertainty: String, grams: Double) -> Self? {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return nil }
+        let portion = grams.isFinite && (1...3000).contains(grams) ? String(Int(grams.rounded())) : ""
+        return FoodDraft(
+            name: clean, preparation: preparation, uncertainty: uncertainty,
+            gramsText: portion, reference: nil)
+    }
+
+    mutating func choose(_ food: FoodReference) {
+        if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || name == reference?.name {
+            name = food.name
+        }
+        reference = food
+        confirmed = false
+    }
+
+    var displayName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var canConfirm: Bool { nutrition != nil && !displayName.isEmpty }
     var resolved: SavedFood? {
-        guard confirmed, let reference, let grams, let nutrition else { return nil }
-        return SavedFood(id: id, visibleName: name, preparation: preparation, uncertainty: uncertainty, reference: reference, grams: grams, nutrition: nutrition)
+        guard confirmed, !displayName.isEmpty, let reference, let grams, let nutrition else { return nil }
+        return SavedFood(
+            id: id, visibleName: displayName, preparation: preparation, uncertainty: uncertainty,
+            reference: reference, grams: grams, nutrition: nutrition)
     }
 }
 struct SavedFood: Codable, Identifiable {
@@ -68,18 +118,24 @@ struct SavedMeal: Codable, Identifiable {
 
 enum NutritionEngine {
     static func totals(for drafts: [FoodDraft]) -> Nutrients? {
-        guard !drafts.isEmpty, drafts.allSatisfy({ $0.nutrition != nil }) else { return nil }
-        return drafts.compactMap(\.nutrition).reduce(.zero, +)
+        let values = drafts.compactMap(\.nutrition)
+        guard !values.isEmpty, values.count == drafts.count else { return nil }
+        return values.reduce(.zero, +)
     }
     static func resolvedFoods(_ drafts: [FoodDraft]) -> [SavedFood]? {
-        guard !drafts.isEmpty, drafts.allSatisfy({ $0.resolved != nil }) else { return nil }
-        return drafts.compactMap(\.resolved)
+        let foods = drafts.compactMap(\.resolved)
+        return !foods.isEmpty && foods.count == drafts.count ? foods : nil
     }
 }
 
 struct OfflineCatalog {
-    private(set) var records: [FoodReference] = []
-    init(records: [FoodReference] = []) { self.records = records }
+    let records: [FoodReference]
+    private let index: [[String]]
+
+    init(records: [FoodReference] = []) {
+        self.records = records
+        index = records.map { Self.tokens($0.name) }
+    }
     static func bundled(in bundle: Bundle = .main) throws -> Self {
         // Foundation returns NSURL on Linux and URL on Apple platforms. Normalize
         // before accessing path fields, so the same core compiles in both environments.
@@ -87,29 +143,57 @@ struct OfflineCatalog {
         return try loadCatalog(from: urls)
     }
     static func loadCatalog(from resources: [URL]) throws -> Self {
-        let urls = resources.filter { $0.lastPathComponent.hasPrefix("food-catalog-") && $0.pathExtension == "json" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
-        guard !urls.isEmpty else { throw CocoaError(.fileNoSuchFile) }
+        let urls = resources.filter {
+            $0.lastPathComponent.hasPrefix("food-catalog-") && $0.pathExtension == "json"
+        }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        let expected = (0..<23).map { String(format: "food-catalog-%03d.json", $0) }
+        guard urls.map({ $0.lastPathComponent }) == expected else { throw CocoaError(.fileNoSuchFile) }
         let decoder = JSONDecoder()
         let data = try urls.flatMap { try decoder.decode([FoodReference].self, from: Data(contentsOf: $0)) }
-        guard !data.isEmpty, Set(data.map(\.id)).count == data.count,
-              data.allSatisfy({ food in
-                  food.id > 0 && !food.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-                  [food.per100g.calories, food.per100g.proteinGrams, food.per100g.carbohydrateGrams, food.per100g.fatGrams].allSatisfy { $0.isFinite && $0 >= 0 }
-              }) else { throw CocoaError(.fileReadCorruptFile) }
+        guard data.count == 7793, Set(data.map(\.id)).count == data.count,
+            data.allSatisfy({ food in
+                food.id > 0 && !food.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    && food.per100g.isValidReference
+            })
+        else { throw CocoaError(.fileReadCorruptFile) }
         return .init(records: data)
     }
-    private func tokens(_ s: String) -> Set<String> {
-        Set(s.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init).filter { $0.count > 1 && !["and","with","the","of"].contains($0) })
+    private static func tokens(_ input: String) -> [String] {
+        input.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US"))
+            .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            .map(String.init)
+            .filter { $0.count > 1 && !["and", "with", "the", "of", "unknown"].contains($0) }
     }
+
     func search(_ query: String, limit: Int = 30) -> [FoodReference] {
-        let text = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), q = tokens(text)
-        guard !q.isEmpty else { return [] }
-        return records.compactMap { food -> (FoodReference, Double)? in
-            let words = tokens(food.name), overlap = q.intersection(words).count
-            guard overlap > 0 else { return nil }
-            let coverage = Double(overlap)/Double(q.count), precision = Double(overlap)/Double(max(words.count, 1))
-            let phrase = food.name.lowercased().hasPrefix(text) ? 0.4 : 0
-            return (food, 2*coverage + precision + phrase)
-        }.sorted { $0.1 == $1.1 ? $0.0.id < $1.0.id : $0.1 > $1.1 }.prefix(limit).map(\.0)
+        guard limit > 0 else { return [] }
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let id = Int(text) { return records.filter { $0.id == id } }
+        let terms = Self.tokens(text)
+        guard let first = terms.first else { return [] }
+        // Weight exact matches above prefixes. Reward the main ingredient over preparation terms.
+        var hits: [(offset: Int, score: Int)] = []
+        for (offset, words) in index.enumerated() {
+            if Task.isCancelled { return [] }
+            var score = 0
+            for term in terms {
+                if words.contains(term) {
+                    score += 10
+                } else if words.contains(where: { $0.hasPrefix(term) || term == $0 + "s" }) {
+                    score += 7
+                }
+            }
+            guard score > 0 else { continue }
+            if words.first?.hasPrefix(first) == true { score += 5 }
+            hits.append((offset, score))
+        }
+        hits.sort { a, b in
+            if a.score != b.score { return a.score > b.score }
+            let left = index[a.offset].count
+            let right = index[b.offset].count
+            if left != right { return left < right }
+            return records[a.offset].id < records[b.offset].id
+        }
+        return hits.prefix(limit).map { records[$0.offset] }
     }
 }

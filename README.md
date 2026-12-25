@@ -1,8 +1,12 @@
 # SPARTAN / MyDiet
 
-Camera-first AI-assisted meal logging. The current application is a Next.js App Router project in `src/`.
+Camera-first meal logging for iPhone and the web.
 
-## Current stack
+## Native iPhone app
+
+Open `ios/MyDietNative.xcodeproj` in Xcode 27 with the **myDiet** scheme. The SwiftUI app uses on-device Apple Intelligence for photo suggestions, an offline USDA catalog and a local meal log. Manual entry works without a model. See the [iPhone setup and testing guide](ios/README.md).
+
+## Web app stack
 
 - Next.js, React and TypeScript
 - Server-side OpenAI vision analysis through `/api/analyze`
@@ -12,7 +16,7 @@ Camera-first AI-assisted meal logging. The current application is a Next.js App 
 
 Supabase cloud persistence, account authentication, Gemini provider integration and cross-device sync are not currently implemented. See [Architecture](docs/ARCHITECTURE.md) for the verified baseline and explicit gaps.
 
-## Local development
+## Web development
 
 Requirements: Node.js 24 and npm.
 
@@ -25,7 +29,7 @@ npm run dev
 
 Set `OPENAI_API_KEY` in `.env.local` for local analysis. Optional model configuration uses `OPENAI_MODEL`; optional USDA enrichment uses `USDA_API_KEY`. Never commit `.env.local` or secret values.
 
-## Verification
+## Web verification
 
 ```bash
 cd src

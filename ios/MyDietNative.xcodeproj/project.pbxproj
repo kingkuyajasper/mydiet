@@ -8,6 +8,8 @@ objects = {
 	4829341279306B97743809BE = {isa = PBXBuildFile; fileRef = F9B18941ABEC0C2B4D7639D8;};
 	A2FB28682003E34D2206F5CC = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LocalIntelligence.swift"; sourceTree = "<group>";};
 	586AFF45DF737BEE7A82F46D = {isa = PBXBuildFile; fileRef = A2FB28682003E34D2206F5CC;};
+	184B7765D59BBEE6F3B55021 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MealHistory.swift"; sourceTree = "<group>";};
+	D1DFC1F79895FD229C4003DC = {isa = PBXBuildFile; fileRef = 184B7765D59BBEE6F3B55021;};
 	CFFC4430AA03C86F0D2DEB6F = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MealStore.swift"; sourceTree = "<group>";};
 	B3FE726F56AD016070A36E05 = {isa = PBXBuildFile; fileRef = CFFC4430AA03C86F0D2DEB6F;};
 	1BB67C070D6CE51EF70E453D = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MyDietApp.swift"; sourceTree = "<group>";};
@@ -68,10 +70,16 @@ objects = {
 	05FAC94380A70241F23780E7 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>";};
 	0FB3972E51944AFE55C0F678 = {isa = PBXBuildFile; fileRef = 05FAC94380A70241F23780E7;};
 	805B686A060B6C170B1BA392 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = myDiet.app; sourceTree = BUILT_PRODUCTS_DIR;};
-	FBDC4F23F93125BBEEAE800C = {isa = PBXGroup; children = (805B686A060B6C170B1BA392,); name = Products; sourceTree = "<group>";};
-	13DC383B5E32270AF16099DF = {isa = PBXGroup; children = (F9B18941ABEC0C2B4D7639D8,A2FB28682003E34D2206F5CC,CFFC4430AA03C86F0D2DEB6F,1BB67C070D6CE51EF70E453D,D79469517361D927DC830CD5,0C47BE1769A45B5651E4B1F9,BEF81A36FED0533ACA332815,1BE9CAB0E979617EE4A4C128,05FAC94380A70241F23780E7,); path = MyDietNative; sourceTree = "<group>";};
-	7FEFA489E25E19BEF8A8A2A9 = {isa = PBXGroup; children = (13DC383B5E32270AF16099DF,FBDC4F23F93125BBEEAE800C,); sourceTree = "<group>";};
-	1CE6DC2571680BAD24FA2D71 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (4829341279306B97743809BE,586AFF45DF737BEE7A82F46D,B3FE726F56AD016070A36E05,66299AF17E506D1D6006CAD0,7FD26E4935E009169DF83E8A,A849BDAA97E47AD66A8C7910,BF6CA73E9CD5F67AFEF47567,); runOnlyForDeploymentPostprocessing = 0;};
+	7A3935F4E215F68313C0378A = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MyDietUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR;};
+	F51B591BD2B14706379ED18C = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MealLoggingUITests.swift; sourceTree = "<group>";};
+	AAB9E3D3F81B26135097A8C5 = {isa = PBXGroup; children = (F51B591BD2B14706379ED18C,); path = UITests; sourceTree = "<group>";};
+	5181EB6C6575386011E5BB8F = {isa = PBXBuildFile; fileRef = F51B591BD2B14706379ED18C;};
+	C704245C4DF5495CBA4ACAC0 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (5181EB6C6575386011E5BB8F,); runOnlyForDeploymentPostprocessing = 0;};
+	D13939E35B55FCD871B2D5D5 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+	FBDC4F23F93125BBEEAE800C = {isa = PBXGroup; children = (805B686A060B6C170B1BA392,7A3935F4E215F68313C0378A,); name = Products; sourceTree = "<group>";};
+	13DC383B5E32270AF16099DF = {isa = PBXGroup; children = (F9B18941ABEC0C2B4D7639D8,A2FB28682003E34D2206F5CC,184B7765D59BBEE6F3B55021,CFFC4430AA03C86F0D2DEB6F,1BB67C070D6CE51EF70E453D,D79469517361D927DC830CD5,0C47BE1769A45B5651E4B1F9,BEF81A36FED0533ACA332815,1BE9CAB0E979617EE4A4C128,05FAC94380A70241F23780E7,); path = MyDietNative; sourceTree = "<group>";};
+	7FEFA489E25E19BEF8A8A2A9 = {isa = PBXGroup; children = (13DC383B5E32270AF16099DF,AAB9E3D3F81B26135097A8C5,FBDC4F23F93125BBEEAE800C,); sourceTree = "<group>";};
+	1CE6DC2571680BAD24FA2D71 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (4829341279306B97743809BE,586AFF45DF737BEE7A82F46D,D1DFC1F79895FD229C4003DC,B3FE726F56AD016070A36E05,66299AF17E506D1D6006CAD0,7FD26E4935E009169DF83E8A,A849BDAA97E47AD66A8C7910,BF6CA73E9CD5F67AFEF47567,); runOnlyForDeploymentPostprocessing = 0;};
 	7C9581047372A5681A4931A9 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (66EE1C956E0FC71780B0B06C,7F7EB6F9DCC3D8C8975930EE,A4BEA29384652CAE3C99E025,2B7FD59C1656D80296C4FD9D,A56F8B8633E0D80AD775B802,E281C5CFF8E62FF59EAE79A1,78EE76EA1BC3B08EDF37AA73,08DB027260F85B2E7FB6DE63,8CAEBB67CE9901EF255CAF37,7BA248BDEFFB47E0BA9A5D7F,2CD4BDC66919C3CA7AB6978F,62DB85651D9560D96FEACD2A,AB7C38623E8EEDC531D100DC,839A44A8E77186F871023BDD,A1262A2B2D39A26AE122FCFC,079CBA5D2448C0CD7D482D21,CF7AC890D4D9EFD68A8C23BB,B735A3CF4BDEF0E00A2D7377,7592DD6C8052FE575DE20606,0F451C2DF0E1D008922F83D1,141D724228040D1B1AF4E627,210053D125F39040EBA372D1,DD778ADC1C44FAD5611FDBEB,0FB3972E51944AFE55C0F678,); runOnlyForDeploymentPostprocessing = 0;};
 	7805F7FC904F49F676E90BFE = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
 	CACD8F8D7E01D03300A42FA5 = {isa = XCBuildConfiguration; buildSettings = {CLANG_ENABLE_MODULES = "YES"; IPHONEOS_DEPLOYMENT_TARGET = "27.0"; SDKROOT = "iphoneos"; SWIFT_VERSION = "5.0"; TARGETED_DEVICE_FAMILY = "1"; DEBUG_INFORMATION_FORMAT = "dwarf"; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; name = Debug;};
@@ -81,7 +89,13 @@ objects = {
 	FA52021448A4AC7DE6CD200E = {isa = XCConfigurationList; buildConfigurations = (CACD8F8D7E01D03300A42FA5,B2C3C6A624C4C8479FDD1FBF,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
 	20BA35986C8D108192A74E6F = {isa = XCConfigurationList; buildConfigurations = (1BA2A0D92BE8C4CB7BC99606,60BA48D99B3C23F8993C3458,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
 	0E8A3AD980EC179856012B7E = {isa = PBXNativeTarget; buildConfigurationList = 20BA35986C8D108192A74E6F; buildPhases = (1CE6DC2571680BAD24FA2D71,7805F7FC904F49F676E90BFE,7C9581047372A5681A4931A9,); buildRules = (); dependencies = (); name = myDiet; productName = myDiet; productReference = 805B686A060B6C170B1BA392; productType = "com.apple.product-type.application";};
-	98F54143AB4E86B28C3AFEE0 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 2700;}; buildConfigurationList = FA52021448A4AC7DE6CD200E; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en,Base,); mainGroup = 7FEFA489E25E19BEF8A8A2A9; productRefGroup = FBDC4F23F93125BBEEAE800C; projectDirPath = ""; projectRoot = ""; targets = (0E8A3AD980EC179856012B7E,);};
+	0D92DA306FD018F5B168AB46 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = "Automatic"; GENERATE_INFOPLIST_FILE = "YES"; PRODUCT_NAME = "MyDietUITests"; TEST_TARGET_NAME = "myDiet"; PRODUCT_BUNDLE_IDENTIFIER = "com.kingkuyajasper.mydiet.uitests"; }; name = Debug;};
+	9ADE4860445E855AC38629E3 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = "Automatic"; GENERATE_INFOPLIST_FILE = "YES"; PRODUCT_NAME = "MyDietUITests"; TEST_TARGET_NAME = "myDiet"; PRODUCT_BUNDLE_IDENTIFIER = "com.kingkuyajasper.mydiet.uitests"; }; name = Release;};
+	23F5692E4640BB8F585CA6AD = {isa = XCConfigurationList; buildConfigurations = (0D92DA306FD018F5B168AB46,9ADE4860445E855AC38629E3,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+	656F84CFD1F7E7399AEC603D = {isa = PBXContainerItemProxy; containerPortal = 98F54143AB4E86B28C3AFEE0; proxyType = 1; remoteGlobalIDString = 0E8A3AD980EC179856012B7E; remoteInfo = myDiet;};
+	A8C02B80C6D621DB0C8C45CD = {isa = PBXTargetDependency; target = 0E8A3AD980EC179856012B7E; targetProxy = 656F84CFD1F7E7399AEC603D;};
+	16B15767F51E1E653C0325B7 = {isa = PBXNativeTarget; buildConfigurationList = 23F5692E4640BB8F585CA6AD; buildPhases = (C704245C4DF5495CBA4ACAC0,D13939E35B55FCD871B2D5D5,); buildRules = (); dependencies = (A8C02B80C6D621DB0C8C45CD,); name = MyDietUITests; productName = MyDietUITests; productReference = 7A3935F4E215F68313C0378A; productType = "com.apple.product-type.bundle.ui-testing";};
+	98F54143AB4E86B28C3AFEE0 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 2700; TargetAttributes = {16B15767F51E1E653C0325B7 = {TestTargetID = 0E8A3AD980EC179856012B7E;};};}; buildConfigurationList = FA52021448A4AC7DE6CD200E; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en,Base,); mainGroup = 7FEFA489E25E19BEF8A8A2A9; productRefGroup = FBDC4F23F93125BBEEAE800C; projectDirPath = ""; projectRoot = ""; targets = (0E8A3AD980EC179856012B7E,16B15767F51E1E653C0325B7,);};
 };
 rootObject = 98F54143AB4E86B28C3AFEE0;
 }

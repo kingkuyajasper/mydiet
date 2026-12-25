@@ -21,9 +21,15 @@ resources=add('resources group','PBXGroup',f'children = {refs(resource_refs)}; p
 assets=add('asset','PBXFileReference','lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>";')
 build_res.append(add('assets build','PBXBuildFile',f'fileRef = {assets};'))
 appfile=add('product file','PBXFileReference','explicitFileType = wrapper.application; includeInIndex = 0; path = myDiet.app; sourceTree = BUILT_PRODUCTS_DIR;')
-products=add('products','PBXGroup',f'children = {refs([appfile])}; name = Products; sourceTree = "<group>";')
+ui_file = add("ui product", "PBXFileReference", 'explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MyDietUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR;')
+ui_source = add("ui file", "PBXFileReference", 'lastKnownFileType = sourcecode.swift; path = MealLoggingUITests.swift; sourceTree = "<group>";')
+ui_group = add("ui group", "PBXGroup", f'children = {refs([ui_source])}; path = UITests; sourceTree = "<group>";')
+ui_build = add("ui build", "PBXBuildFile", f"fileRef = {ui_source};")
+ui_sources = add("ui sources", "PBXSourcesBuildPhase", f"buildActionMask = 2147483647; files = {refs([ui_build])}; runOnlyForDeploymentPostprocessing = 0;")
+ui_frameworks = add("ui frameworks", "PBXFrameworksBuildPhase", "buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;")
+products=add('products','PBXGroup',f'children = {refs([appfile,ui_file])}; name = Products; sourceTree = "<group>";')
 appgroup=add('app group','PBXGroup',f'children = {refs(source_refs+[resources,assets])}; path = MyDietNative; sourceTree = "<group>";')
-main=add('main group','PBXGroup',f'children = {refs([appgroup,products])}; sourceTree = "<group>";')
+main=add('main group','PBXGroup',f'children = {refs([appgroup,ui_group,products])}; sourceTree = "<group>";')
 sources=add('sources phase','PBXSourcesBuildPhase',f'buildActionMask = 2147483647; files = {refs(build_source)}; runOnlyForDeploymentPostprocessing = 0;')
 res=add('resources phase','PBXResourcesBuildPhase',f'buildActionMask = 2147483647; files = {refs(build_res)}; runOnlyForDeploymentPostprocessing = 0;')
 frameworks=add('frameworks phase','PBXFrameworksBuildPhase','buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;')
@@ -36,14 +42,25 @@ app_cfg=[config('target ',n,appbase|({'SWIFT_ACTIVE_COMPILATION_CONDITIONS':'DEB
 proj_list=add('project configs','XCConfigurationList',f'buildConfigurations = {refs(proj_cfg)}; defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;')
 app_list=add('target configs','XCConfigurationList',f'buildConfigurations = {refs(app_cfg)}; defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;')
 target=add('target','PBXNativeTarget',f'buildConfigurationList = {app_list}; buildPhases = {refs([sources,frameworks,res])}; buildRules = (); dependencies = (); name = myDiet; productName = myDiet; productReference = {appfile}; productType = "com.apple.product-type.application";')
-proj=add('project','PBXProject',f'attributes = {{BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 2700;}}; buildConfigurationList = {proj_list}; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en,Base,); mainGroup = {main}; productRefGroup = {products}; projectDirPath = ""; projectRoot = ""; targets = {refs([target])};')
+ui_settings = {
+    "CODE_SIGN_STYLE": "Automatic", "GENERATE_INFOPLIST_FILE": "YES",
+    "PRODUCT_NAME": "MyDietUITests", "TEST_TARGET_NAME": "myDiet",
+    "PRODUCT_BUNDLE_IDENTIFIER": "com.kingkuyajasper.mydiet.uitests",
+}
+ui_cfg = [config("ui ", n, ui_settings) for n in ["Debug", "Release"]]
+ui_list = add("ui configs", "XCConfigurationList", f"buildConfigurations = {refs(ui_cfg)}; defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;")
+proxy = add("app proxy", "PBXContainerItemProxy", f'containerPortal = {uid("project")}; proxyType = 1; remoteGlobalIDString = {target}; remoteInfo = myDiet;')
+dependency = add("app dependency", "PBXTargetDependency", f"target = {target}; targetProxy = {proxy};")
+ui_target = add("ui target", "PBXNativeTarget", f'buildConfigurationList = {ui_list}; buildPhases = {refs([ui_sources,ui_frameworks])}; buildRules = (); dependencies = {refs([dependency])}; name = MyDietUITests; productName = MyDietUITests; productReference = {ui_file}; productType = "com.apple.product-type.bundle.ui-testing";')
+proj=add('project','PBXProject',f'attributes = {{BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 2700; TargetAttributes = {{{ui_target} = {{TestTargetID = {target};}};}};}}; buildConfigurationList = {proj_list}; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en,Base,); mainGroup = {main}; productRefGroup = {products}; projectDirPath = ""; projectRoot = ""; targets = {refs([target,ui_target])};')
 (project/'project.pbxproj').write_text('// !$*UTF8*$!\n{\narchiveVersion = 1;\nclasses = {};\nobjectVersion = 56;\nobjects = {\n'+''.join(f'\t{k} = {v}\n' for k,v in objects.items())+'};\nrootObject = '+proj+';\n}\n')
 schemes=project/'xcshareddata'/'xcschemes';schemes.mkdir(parents=True,exist_ok=True)
 ref=f'<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="{target}" BuildableName="myDiet.app" BlueprintName="myDiet" ReferencedContainer="container:MyDietNative.xcodeproj"/>'
+ui_ref = f'<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="{ui_target}" BuildableName="MyDietUITests.xctest" BlueprintName="MyDietUITests" ReferencedContainer="container:MyDietNative.xcodeproj"/>'
 (schemes/'myDiet.xcscheme').write_text(f'''<?xml version="1.0" encoding="UTF-8"?>
 <Scheme LastUpgradeVersion="2700" version="1.7">
-<BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES"><BuildActionEntries><BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES">{ref}</BuildActionEntry></BuildActionEntries></BuildAction>
-<TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="YES"><Testables/></TestAction>
+<BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES"><BuildActionEntries><BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES">{ref}</BuildActionEntry><BuildActionEntry buildForTesting="YES" buildForRunning="NO" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="NO">{ui_ref}</BuildActionEntry></BuildActionEntries></BuildAction>
+<TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="YES"><Testables><TestableReference skipped="NO">{ui_ref}</TestableReference></Testables></TestAction>
 <LaunchAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" launchStyle="0" useCustomWorkingDirectory="NO" ignoresPersistentStateOnLaunch="NO" debugDocumentVersioning="YES"><BuildableProductRunnable runnableDebuggingMode="0">{ref}</BuildableProductRunnable></LaunchAction>
 <ProfileAction buildConfiguration="Release" shouldUseLaunchSchemeArgsEnv="YES" useCustomWorkingDirectory="NO" debugDocumentVersioning="YES"><BuildableProductRunnable runnableDebuggingMode="0">{ref}</BuildableProductRunnable></ProfileAction>
 <AnalyzeAction buildConfiguration="Debug"/><ArchiveAction buildConfiguration="Release" revealArchiveInOrganizer="YES"/>

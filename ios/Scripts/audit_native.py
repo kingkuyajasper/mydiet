@@ -7,16 +7,19 @@ root=Path(__file__).resolve().parents[1]
 with (root/'MyDietNative.xcodeproj/project.pbxproj').open() as f: proj=OpenStepDecoder.ParseFromFile(f)
 o=proj['objects']; assert proj['rootObject'] in o
 for v in o.values():
- for k in ['fileRef','productReference','buildConfigurationList','mainGroup','productRefGroup']:
+ for k in ['fileRef','productReference','buildConfigurationList','mainGroup','productRefGroup','target','targetProxy','containerPortal']:
   if k in v: assert v[k] in o,(k,v[k])
- for k in ['children','files','targets','buildPhases','buildConfigurations']:
+ for k in ['children','files','targets','buildPhases','buildConfigurations','dependencies']:
   if k in v: assert all(x in o for x in v[k]),(k,v[k])
 names={v.get('path') for v in o.values() if v['isa']=='PBXFileReference'}
 assert all(p.name in names for p in (root/'MyDietNative').glob('*.swift'))
 assert all(p.name in names for p in (root/'MyDietNative/Resources').glob('*.json'))
 scheme=ET.parse(root/'MyDietNative.xcodeproj/xcshareddata/xcschemes/myDiet.xcscheme');assert all(x.attrib['BlueprintIdentifier'] in o for x in scheme.iter('BuildableReference'))
+assert 'MealLoggingUITests.swift' in names
+test_ref = scheme.find('.//TestableReference/BuildableReference')
+assert o[test_ref.attrib['BlueprintIdentifier']]['productType'] == 'com.apple.product-type.bundle.ui-testing'
 print('PASS: Xcode project references, shared scheme, native Swift source files and catalog resources.')
-parser=tree_sitter.Parser(tree_sitter.Language(tree_sitter_swift.language()));files=[root/'Package.swift', *(root/'MyDietNative').rglob('*.swift'), *(root/'Tests').rglob('*.swift')]
+parser=tree_sitter.Parser(tree_sitter.Language(tree_sitter_swift.language()));files=[root/'Package.swift', *(root/'MyDietNative').rglob('*.swift'), *(root/'Tests').rglob('*.swift'), *(root/'UITests').rglob('*.swift')]
 for p in files: assert not parser.parse(p.read_bytes()).root_node.has_error,p
 print(f'PASS: Swift syntax parser: {len(files)} files (not a typecheck).')
 data=[r for f in (root/'MyDietNative/Resources').glob('*.json') for r in json.loads(f.read_text())]; ids={x['id'] for x in data}; assert len(data)==len(ids)==7793

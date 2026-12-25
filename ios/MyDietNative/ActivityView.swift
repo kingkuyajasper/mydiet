@@ -1,80 +1,263 @@
+import Combine
 import SwiftUI
+import UIKit
+
+enum ActivityRoute: Hashable {
+    case history
+    case meal(UUID)
+}
 
 struct ActivityView: View {
     @EnvironmentObject private var store: MealStore
-    private var today: [SavedMeal] { store.meals.filter { Calendar.current.isDateInToday($0.date) } }
+    @Environment(\.calendar) private var calendar
+    @Environment(\.scenePhase) private var phase
+    @Binding var selectedDay: Date?
+    let startMeal: () -> Void
+    @State private var today = Date.now
+
+    private var date: Date { selectedDay ?? today }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                Text(Date.now.formatted(date: .abbreviated, time: .omitted).uppercased()).font(.caption2.weight(.semibold)).tracking(1.4).foregroundStyle(.secondary)
-                Text("Today, in focus.").font(.largeTitle.weight(.semibold)).tracking(-1.5)
-                MacroSummary(nutrients: today.reduce(.zero) { $0 + $1.totals })
-                Text("MEAL HISTORY").font(.caption2.weight(.semibold)).tracking(1.4).foregroundStyle(.secondary)
-                if store.meals.isEmpty {
-                    ContentUnavailableView("No meals logged", systemImage: "fork.knife", description: Text("Scan a meal in Intelligence to get started."))
-                }
-                ForEach(store.meals) { meal in
-                    NavigationLink {
-                        MealDetail(meal: meal)
-                    } label: {
-                        HStack(spacing: 14) {
-                            Image(systemName: "fork.knife").font(.title2).frame(width: 47,height: 47)
-                                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 15))
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(meal.name).font(.headline).foregroundStyle(.primary)
-                                Text(meal.date.formatted(date: .abbreviated,time: .shortened)).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text("\(meal.totals.calories.formatted(.number.precision(.fractionLength(0)))) kcal").font(.subheadline.weight(.medium)).monospacedDigit()
-                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
-                        }.padding(14).background(Color.spartanSurface, in: RoundedRectangle(cornerRadius: 22))
-                    }.buttonStyle(.plain)
+            LazyVStack(alignment: .leading, spacing: 20) {
+                dayPicker
+                StorageStatus()
+                if !store.loading && store.historyError == nil {
+                    let dayMeals = store.meals.onDay(date, calendar: calendar)
+                    MacroSummary(nutrients: dayMeals.reduce(.zero) { $0 + $1.totals })
+                    HStack {
+                        Text("Meals").font(.title2.weight(.semibold))
+                        Spacer()
+                        NavigationLink(value: ActivityRoute.history) {
+                            Label("History", systemImage: "clock.arrow.circlepath").frame(minHeight: 44)
+                        }
+                    }
+                    if dayMeals.isEmpty {
+                        ContentUnavailableView {
+                            Label("No meals this day", systemImage: "fork.knife")
+                        } description: {
+                            Text("Scan a photo or choose foods from the offline catalog.")
+                        } actions: {
+                            Button("Log a meal", action: startMeal).buttonStyle(.glass)
+                        }
+                    } else {
+                        ForEach(dayMeals) { meal in
+                            NavigationLink(value: ActivityRoute.meal(meal.id)) {
+                                MealRow(meal: meal, includeDate: false)
+                                    .padding(16).background(
+                                        Color.spartanSurface, in: RoundedRectangle(cornerRadius: 20))
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                    Label("History is stored on this iPhone.", systemImage: "lock.fill")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
             }.padding(20)
-        }.background(Color.black.ignoresSafeArea()).navigationTitle("Activity").navigationBarTitleDisplayMode(.inline)
+        }
+        .background(Color.black.ignoresSafeArea())
+        .navigationTitle("Activity").navigationBarTitleDisplayMode(.inline)
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in updateDay() }
+        .onChange(of: phase) { _, value in if value == .active { updateDay() } }
+        .onAppear { updateDay() }
+    }
+
+    private func updateDay() {
+        if let selectedDay, calendar.isDate(selectedDay, inSameDayAs: today) { self.selectedDay = nil }
+        today = .now
+    }
+
+    private var dayPicker: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Button {
+                    moveDay(-1)
+                } label: {
+                    Image(systemName: "chevron.left").frame(width: 44, height: 44)
+                }.accessibilityLabel("Previous day")
+                Spacer()
+                DatePicker(
+                    "Log date", selection: Binding(get: { date }, set: { selectedDay = $0 }),
+                    in: ...Date.now, displayedComponents: .date
+                ).labelsHidden()
+                Spacer()
+                Button {
+                    moveDay(1)
+                } label: {
+                    Image(systemName: "chevron.right").frame(width: 44, height: 44)
+                }.accessibilityLabel("Next day").disabled(calendar.isDateInToday(date))
+            }
+            HStack {
+                Text(calendar.isDateInToday(date) ? "Today" : date.formatted(.dateTime.weekday(.wide)))
+                    .font(.largeTitle.weight(.semibold)).tracking(-1)
+                Spacer()
+                if !calendar.isDateInToday(date) {
+                    Button("Today") {
+                        selectedDay = nil
+                        today = .now
+                    }.buttonStyle(.glass)
+                }
+            }
+        }
+    }
+
+    private func moveDay(_ step: Int) {
+        guard let next = calendar.date(byAdding: .day, value: step, to: date) else { return }
+        selectedDay = min(next, .now)
+    }
+}
+
+private struct MealRow: View {
+    let meal: SavedMeal
+    let includeDate: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout =
+            typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(meal.name).font(.headline).lineLimit(3)
+                Text(meal.date.formatted(date: includeDate ? .abbreviated : .omitted, time: .shortened))
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            Text("\(meal.totals.calories.formatted(.number.precision(.fractionLength(0)))) kcal")
+                .font(.subheadline.weight(.semibold)).monospacedDigit()
+        }.accessibilityElement(children: .combine)
+    }
+}
+
+struct MealHistoryList: View {
+    @EnvironmentObject private var store: MealStore
+    @State private var search = ""
+
+    private var matches: [SavedMeal] {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return store.meals }
+        return store.meals.filter { meal in
+            meal.name.localizedStandardContains(query)
+                || meal.items.contains {
+                    $0.visibleName.localizedStandardContains(query)
+                        || $0.reference.name.localizedStandardContains(query)
+                }
+        }
+    }
+
+    var body: some View {
+        let results = matches
+        List(results) { meal in
+            NavigationLink(value: ActivityRoute.meal(meal.id)) { MealRow(meal: meal, includeDate: true) }
+        }
+        .overlay {
+            if store.meals.isEmpty {
+                ContentUnavailableView("No saved meals", systemImage: "fork.knife")
+            } else if results.isEmpty {
+                ContentUnavailableView.search(text: search)
+            }
+        }
+        .navigationTitle("History").searchable(text: $search, prompt: "Meal or food")
     }
 }
 
 struct MealDetail: View {
-    let meal: SavedMeal
+    @EnvironmentObject private var store: MealStore
+    @Environment(\.dismiss) private var dismiss
+    let id: UUID
+    let onSaved: (Date) -> Void
+    @State private var review: MealDraft?
+    @State private var deleting = false
+    @State private var deleteFailed = false
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                MacroSummary(nutrients: meal.totals)
-                ForEach(meal.items) { food in
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(food.visibleName).font(.headline)
-                        Text("Estimated \(food.grams.formatted()) g · \(food.nutrition.calories.formatted()) kcal").font(.subheadline)
-                        Text(food.reference.name + " · FDC \(food.reference.id)").font(.caption).foregroundStyle(.secondary)
-                    }.frame(maxWidth: .infinity, alignment: .leading).padding(16).background(Color.spartanSurface, in: RoundedRectangle(cornerRadius: 20))
+        if let meal = store.meals.first(where: { $0.id == id }) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(meal.name).font(.title.bold())
+                    Text(meal.date.formatted(date: .long, time: .shortened)).foregroundStyle(.secondary)
+                    MacroSummary(nutrients: meal.totals)
+                    ForEach(meal.items) { food in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(food.visibleName).font(.headline)
+                            Text(
+                                "Estimated \(food.grams.formatted()) g · \(food.nutrition.calories.formatted()) kcal"
+                            )
+                            .font(.subheadline).monospacedDigit()
+                            Text("\(food.reference.name) · USDA FDC \(String(food.reference.id))")
+                                .font(.footnote).foregroundStyle(.secondary)
+                            if !food.uncertainty.isEmpty {
+                                Text(food.uncertainty).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(16).background(Color.spartanSurface, in: RoundedRectangle(cornerRadius: 20))
+                    }
+                    Button {
+                        review = MealDraft(meal, repeating: true)
+                    } label: {
+                        Label("Log again", systemImage: "arrow.clockwise").frame(
+                            maxWidth: .infinity, minHeight: 36)
+                    }.buttonStyle(.glass).disabled(store.catalog.records.isEmpty)
+                    Button("Delete meal", role: .destructive) { deleting = true }
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .confirmationDialog(
+                            "Delete this meal from your iPhone?", isPresented: $deleting, titleVisibility: .visible
+                        ) {
+                            Button("Delete meal", role: .destructive) {
+                                Task {
+                                    do {
+                                        try await store.delete(id: id)
+                                        dismiss()
+                                    } catch { deleteFailed = true }
+                                }
+                            }
+                        }
+                        .alert("Couldn’t delete this meal. Please retry.", isPresented: $deleteFailed) {
+                            Button("OK", role: .cancel) {}
+                        }
+                }.padding(20)
+            }.background(Color.black.ignoresSafeArea()).navigationTitle("Meal details")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    Button("Edit") { review = MealDraft(meal) }.disabled(store.catalog.records.isEmpty)
                 }
-            }.padding(20)
-        }.background(Color.black.ignoresSafeArea()).navigationTitle(meal.name).navigationBarTitleDisplayMode(.inline)
+                .disabled(store.writing)
+                .sheet(item: $review) { draft in ReviewView(draft: draft, onSaved: onSaved) }
+        }
     }
 }
 
-struct AccountView: View {
+struct SettingsView: View {
     @EnvironmentObject private var store: MealStore
-    @State private var available = false
+    @State private var intelligence = LocalIntelligence().status
     @Environment(\.scenePhase) private var phase
+    @Environment(\.openURL) private var openURL
+
     var body: some View {
         List {
-            Section("Intelligence") {
-                LabeledContent("Apple Intelligence") { Text(available ? "Ready" : "Not ready").foregroundStyle(available ? Color.spartanLime : .secondary) }
-                LabeledContent("Inference", value: "On-device only")
-                LabeledContent("Cloud providers", value: "None")
+            Section("Apple Intelligence") {
+                Label(
+                    intelligence.title, systemImage: intelligence.ready ? "checkmark.shield.fill" : "info.circle")
+                Text(intelligence.detail).font(.subheadline).foregroundStyle(.secondary)
+                Button("Check again") { intelligence = LocalIntelligence().status }
             }
-            Section("Nutrition & privacy") {
-                LabeledContent("Offline catalog", value: "\(store.catalog.records.count.formatted()) foods")
-                LabeledContent("Source", value: "USDA SR Legacy")
-                LabeledContent("Meal history", value: "This iPhone")
-                Text("Photos are processed on device. This demo stores only confirmed meal records, not the source photograph.").font(.footnote).foregroundStyle(.secondary)
+            Section("Nutrition") {
+                LabeledContent("USDA SR Legacy", value: "\(store.catalog.records.count.formatted()) foods")
+                Text(
+                    "Values are scaled from a 100 g reference. Review ingredients, cooking methods and portion estimates before saving."
+                )
+                .font(.footnote).foregroundStyle(.secondary)
             }
-            Section("Demo") {
-                Text("Requires iOS 27 and an Apple Intelligence compatible device. If its model is unavailable, manually select foods from the offline catalog.").font(.footnote).foregroundStyle(.secondary)
+            Section("Privacy") {
+                LabeledContent("Saved meals", value: store.meals.count.formatted())
+                Text(
+                    "myDiet analyzes photos on this iPhone and saves only your confirmed meal details. To remove a meal, open it in Activity and tap Delete meal."
+                )
+                .font(.footnote).foregroundStyle(.secondary)
+                Button("Open iPhone app settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                }
             }
-        }.scrollContentBackground(.hidden).background(Color.black.ignoresSafeArea()).navigationTitle("Account").navigationBarTitleDisplayMode(.large)
-            .task { available = LocalIntelligence().available }
-            .onChange(of: phase) { _, state in if state == .active { available = LocalIntelligence().available } }
+        }.scrollContentBackground(.hidden).background(Color.black.ignoresSafeArea()).navigationTitle("Settings")
+            .onAppear { intelligence = LocalIntelligence().status }
+            .onChange(of: phase) { _, state in if state == .active { intelligence = LocalIntelligence().status } }
     }
 }

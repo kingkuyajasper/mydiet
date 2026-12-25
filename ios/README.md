@@ -1,32 +1,39 @@
-# myDiet · Apple Intelligence Demo
+# myDiet for iPhone
 
-**Native iPhone demo candidate.** Separate from the existing `src/` Next.js application; no existing web files or deployment configurations are changed. No hosted inference, API keys, cloud providers, accounts, or network calls are required by the native app at runtime. Apple Intelligence must already be ready on the compatible device.
+Open **MyDietNative.xcodeproj** in **Xcode 27** and select the **myDiet** scheme. The app targets iPhone on iOS 27 and has no third-party packages or API keys. The iPhone Simulator supports manual meal entry. Use a compatible physical iPhone with Apple Intelligence enabled and its model downloaded for photo analysis.
 
-## Build and run on iPhone
+## Run on your iPhone
 
-- Use Xcode 27 with the iOS 27 SDK, a compatible iPhone running iOS 27, and a downloaded/ready on-device Apple Intelligence model. Simulator tests are useful for layout, but are not proof of on-device inference.
-- Open `ios/MyDietNative.xcodeproj`, select scheme **myDiet**, choose your connected physical iPhone, set your own Signing Team and unique bundle identifier if needed, and Run. The project has no package dependencies. Camera permission is requested only when you choose Camera.
-- Scan a real meal using the native camera or Photos. Tap **Analyze meal**. The system Foundation Model uses the photo locally to suggest distinct visible food names, preparation, approximate portions and uncertainties. No demo answer is substituted if the model is unavailable.
-- For each visible item, select a matching offline USDA reference and verify/adjust the rough portion in grams. Confirm every item before saving. Add omitted visible foods or remove incorrectly detected foods explicitly. Use manual entry when Apple Intelligence is not ready; this is not AI inference.
-- Totals are derived from each resolved item, not estimated by the language model. Unmatched foods cannot silently enter a completed total. Macro-energy mismatch is surfaced without overwriting USDA values. Saved meals remain in device-local protected application storage.
+1. Connect the phone to your Mac. In the myDiet target’s Signing & Capabilities tab, select your Apple development team. If needed, use a unique bundle identifier. Keep the same identifier and signing team across installations to keep the app’s data container.
+2. Choose your phone as the run destination. Enable Developer Mode on the phone if Xcode prompts you. Press **Run**.
+3. In **Intelligence**, tap **Camera** or **Photos**, then **Analyze meal**. Camera access is requested only after you choose it. When recognition is unavailable, tap **Add foods manually**.
+4. Tap **Choose matching food** for each item. Search by food name or USDA FoodData Central ID. Check the preparation, enter 1–3,000 g, and confirm the item. Add missed foods or remove incorrect suggestions. Edit the meal name and time if needed, then tap **Save meal**.
+5. **Activity** opens on the logged day. Use the arrows or calendar to change days. Open **History** to search across days. Open any meal to edit, log it again with fresh confirmations, or delete it.
+6. **Settings** shows model readiness, the loaded catalog count, and a shortcut to iPhone permissions.
 
-## Design system
+For a quick manual check, search for FDC ID `173944` (Bananas, raw). At 100 g, expect 89 kcal. The save button stays disabled until you confirm the food and portion.
 
-- Black canvas (`#000000`) with neutral almost-black content surfaces, legible high-contrast system San Francisco type, system SF Symbols and a restrained `#B7F000` accent.
-- Standard SwiftUI `TabView`, `NavigationStack`, native PhotosPicker and system camera. Start on **Intelligence**; Activity and Account are neighboring tabs.
-- Actual Apple Liquid Glass via `.glassEffect`, `GlassEffectContainer`, `.glass` and `.glassProminent`. Use glass for controls and status, not every card. Content and typography remain opaque and readable. No CSS imitation, custom webview, or fabricated camera feed.
-- Progressive loading indicator with real model call state, cancel/retry, Apple Intelligence availability, explicit manual mode, accessible control labels, and native system permission chrome. Layout should be checked with larger Dynamic Type, Reduce Transparency, VoiceOver and both small and large iPhone screens.
+## Privacy and nutrition
 
-## Offline catalog and verification
+Photo analysis uses the on-device system model. myDiet does not send photos to a server. Photos selected from iCloud may need to download through the system picker. The app saves confirmed meal details, including the reference, estimates and uncertainty, without storing the original photo. The log is local to the app, independent of browser history. Deleting the app can remove the log.
 
-Public-domain USDA FoodData Central SR Legacy (April 2018 release), downloaded from https://fdc.nal.usda.gov/download-datasets/ . The bundled catalog retains only foods with four finite, nonnegative nutrient values in their original units per 100 g (energy kcal, protein g, carbohydrates g, fat g) and excludes conflicting or missing rows. Each reference keeps the original FDC ID, name, category, and nutrient values. 7,793 entries, 23 chunks; no runtime USDA lookup.
+Weights are estimates. Energy and macros are scaled from the chosen USDA values per 100 g, rounded to tenths per item, then summed. A substantial difference from the 4/4/9 macro calculation triggers a warning. Old meals keep their saved values unless their portion or reference changes. These estimates are unsuitable for medical dosing.
 
-To reproduce from the official archive: `python3 ios/Scripts/import_usda.py FoodData_Central_sr_legacy_food_csv_2018-04.zip ios/MyDietNative/Resources` then `python3 ios/Scripts/generate_xcodeproj.py`.
+The offline catalog includes 7,793 complete public-domain USDA FoodData Central SR Legacy records in 23 JSON files. Rebuild only from the [April 2018 SR Legacy CSV archive](https://fdc.nal.usda.gov/download-datasets/). From this directory run:
 
-## Tests and release gate
+```sh
+python3 Scripts/import_usda.py FoodData_Central_sr_legacy_food_csv_2018-04.zip MyDietNative/Resources
+python3 Scripts/generate_xcodeproj.py
+```
 
-- `cd ios && swift test` exercises the portable nutrition logic and local reference search (requires Swift 6). `xcodebuild -project MyDietNative.xcodeproj -scheme myDiet -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build` checks the native target on macOS/Xcode 27. Use the physical device to verify Apple Intelligence and camera.
-- Physical device acceptance: permissions allowed/denied, pick real photo, verify live inference in airplane mode with model ready, correct reference matching, unresolved item blocks totals/save, portion edits recalculate, cancel preserves photo, empty/failed model never creates meal, successful history survives relaunch, no outbound requests, and visual check of black/Liquid Glass with large text and accessibility. Use multiple single and mixed meals and assess ingredient coverage and portion estimates; never mark these as measured weights.
-- Apple documentation for [multimodal prompting](https://developer.apple.com/documentation/foundationmodels/analyzing-images-with-multimodal-prompting), [model availability](https://developer.apple.com/documentation/foundationmodels/detecting-available-apple-foundation-models), and [native Liquid Glass](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views).
+The generator owns the checked-in project and scheme. It resets local signing overrides. A different catalog release requires updating the expected record and resource counts.
 
-Portable Swift 6.4.4 tests on Linux passed (5 tests), including loading all 7,793 references from the real catalog, detecting duplicate and missing resources, search, portion scaling, reconciled totals, and confirmation gating. This source candidate has not been signed, run on iOS, submitted to TestFlight, or deployed. Do not release it before the physical device acceptance gate succeeds. Existing web app remains the rollback baseline.
+## Verification
+
+- Run `swift test` and `swift test -c release` from this directory using Swift 6. They cover the portable calculation, catalog, confirmation and persistence code.
+- On a Mac with Xcode 27 and an iOS 27 simulator, run `Scripts/test_simulator.sh` or use Product → Test in the myDiet scheme. The UI test uses a separate temporary log in debug simulator builds. Set `IPHONE_SIMULATOR_ID` to choose a specific simulator.
+- The repository workflow builds for the iPhone simulator and for a device. Its unsigned IPA requires signing before installation. No provisioning profile or signing key is included.
+
+Before release, verify the simulator test and device build in Xcode. On a physical iPhone, check camera permission allowed and denied, photo rotation and large HEIC import, cancellation and retry, backgrounding, mixed meals, empty results, manual fallback, edits, repeated meals, deletion and relaunch. Test airplane mode with a downloaded model and a local photo. Check VoiceOver, large text, keyboard dismissal and a small screen. No simulator result verifies physical camera or on-device recognition.
+
+[Apple multimodal prompting](https://developer.apple.com/documentation/foundationmodels/analyzing-images-with-multimodal-prompting) · [Model availability](https://developer.apple.com/documentation/foundationmodels/detecting-available-apple-foundation-models)

@@ -8,31 +8,51 @@ struct MyDietApp: App {
             RootView()
                 .environmentObject(store)
                 .preferredColorScheme(.dark)
-                .task { store.load() }
+                .task { await store.load() }
         }
     }
 }
 
 extension Color {
-    static let spartanLime = Color(red: 183/255, green: 240/255, blue: 0)
+    static let spartanLime = Color(red: 183 / 255, green: 240 / 255, blue: 0)
     static let spartanSurface = Color(white: 0.075)
 }
 
-enum DemoTab: Hashable { case activity, intelligence, account }
+enum AppTab: Hashable { case activity, intelligence, settings }
 
 struct RootView: View {
-    @State private var tab: DemoTab = .intelligence
+    @State private var tab: AppTab = .intelligence
+    @State private var activityPath: [ActivityRoute] = []
+    @State private var selectedDay: Date?
     var body: some View {
         TabView(selection: $tab) {
-            NavigationStack { ActivityView() }
-                .tabItem { Label("Activity", systemImage: "chart.bar.xaxis") }
-                .tag(DemoTab.activity)
-            NavigationStack { ScanView(onSaved: { tab = .activity }) }
-                .tabItem { Label("Intelligence", systemImage: "viewfinder") }
-                .tag(DemoTab.intelligence)
-            NavigationStack { AccountView() }
-                .tabItem { Label("Account", systemImage: "person.crop.circle") }
-                .tag(DemoTab.account)
+            NavigationStack(path: $activityPath) {
+                ActivityView(selectedDay: $selectedDay) { tab = .intelligence }
+                    .navigationDestination(for: ActivityRoute.self) { route in
+                        switch route {
+                        case .history: MealHistoryList()
+                        case .meal(let id):
+                            MealDetail(id: id) { date in
+                                selectedDay = date
+                                activityPath = []
+                            }
+                        }
+                    }
+            }
+            .tabItem { Label("Activity", systemImage: "chart.bar.xaxis") }
+            .tag(AppTab.activity)
+            NavigationStack {
+                ScanView { date in
+                    selectedDay = date
+                    activityPath = []
+                    tab = .activity
+                }
+            }
+            .tabItem { Label("Intelligence", systemImage: "viewfinder") }
+            .tag(AppTab.intelligence)
+            NavigationStack { SettingsView() }
+                .tabItem { Label("Settings", systemImage: "gearshape") }
+                .tag(AppTab.settings)
         }
         .tint(.spartanLime)
         .preferredColorScheme(.dark)
@@ -57,7 +77,7 @@ struct LocalBadge: View {
         HStack(spacing: 6) {
             Image(systemName: ready ? "checkmark.shield.fill" : "exclamationmark.shield")
                 .foregroundStyle(ready ? Color.spartanLime : .secondary)
-            Text(ready ? "On-device" : "Not ready")
+            Text(ready ? "On-device" : "Manual mode")
                 .font(.caption.weight(.medium))
         }
         .padding(.horizontal, 13).padding(.vertical, 8)
@@ -67,23 +87,34 @@ struct LocalBadge: View {
 }
 
 struct MacroSummary: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let nutrients: Nutrients
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("ESTIMATED ENERGY").font(.caption2.weight(.semibold)).tracking(1.4).foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(nutrients.calories.formatted(.number.precision(.fractionLength(0)))).font(.system(size: 52, weight: .semibold, design: .default)).tracking(-3).monospacedDigit()
+                Text(nutrients.calories.formatted(.number.precision(.fractionLength(0)))).font(
+                    .system(size: 52, weight: .semibold, design: .rounded)
+                )
+                .accessibilityIdentifier("energyTotal").monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+                .foregroundStyle(Color.spartanLime)
                 Text("kcal").font(.title3).foregroundStyle(.secondary)
             }
             Divider()
-            HStack(spacing: 8) {
+            let layout =
+                typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 8))
+            layout {
                 macro("Protein", nutrients.proteinGrams)
                 macro("Carbs", nutrients.carbohydrateGrams)
                 macro("Fat", nutrients.fatGrams)
             }
             if nutrients.needsMacroReview {
-                Label("Macro-energy plausibility check needs review. USDA values retained.", systemImage: "info.circle")
-                    .font(.caption).foregroundStyle(.secondary)
+                Label(
+                    "Calories calculated from macros differ from the USDA total. Check your food choices.",
+                    systemImage: "info.circle"
+                )
+                .font(.caption).foregroundStyle(.secondary)
             }
         }
         .padding(20).frame(maxWidth: .infinity, alignment: .leading)
@@ -92,7 +123,8 @@ struct MacroSummary: View {
     private func macro(_ name: String, _ grams: Double) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(name).font(.caption).foregroundStyle(.secondary)
-            Text(grams.formatted(.number.precision(.fractionLength(0...1)))+" g").font(.title3.weight(.semibold)).monospacedDigit()
+            Text(grams.formatted(.number.precision(.fractionLength(0...1))) + " g").font(.title3.weight(.semibold))
+                .monospacedDigit()
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }
