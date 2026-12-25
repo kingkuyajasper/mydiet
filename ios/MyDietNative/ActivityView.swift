@@ -237,6 +237,7 @@ struct SettingsView: View {
                 Label(
                     intelligence.title, systemImage: intelligence.ready ? "checkmark.shield.fill" : "info.circle")
                 Text(intelligence.detail).font(.subheadline).foregroundStyle(.secondary)
+                Text(LocalIntelligence.analysisMode).font(.footnote).foregroundStyle(.secondary)
                 Button("Check again") { intelligence = LocalIntelligence().status }
             }
             Section("Nutrition") {
