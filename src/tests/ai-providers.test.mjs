@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {crc32, inflateSync} from 'node:zlib';
 import {
   classifyProviderFailure,
   probeProvider,
@@ -331,4 +332,80 @@ test('provider failures retain safe request diagnostics without logging raw prov
   assert.equal(result.providerMessageCategory, 'unsupported_parameter');
   assert.equal(JSON.stringify(result).includes('Unsupported parameter temperature'), false);
   assert.equal(JSON.stringify(result).includes('openai-test-secret'), false);
+});
+
+
+function decodeProbePng(base64) {
+  const png = Buffer.from(base64, 'base64');
+  assert.deepEqual(png.subarray(0, 8), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  let offset = 8;
+  let header;
+  const imageChunks = [];
+  let ended = false;
+  while (offset < png.length) {
+    assert.ok(offset + 12 <= png.length, 'PNG chunk header and CRC must fit');
+    const size = png.readUInt32BE(offset);
+    const end = offset + 12 + size;
+    assert.ok(end <= png.length, 'PNG chunk must fit');
+    const type = png.toString('ascii', offset + 4, offset + 8);
+    const data = png.subarray(offset + 8, offset + 8 + size);
+    assert.equal(crc32(png.subarray(offset + 4, offset + 8 + size)), png.readUInt32BE(end - 4), `${type} CRC must match`);
+    if (type === 'IHDR') header = data;
+    if (type === 'IDAT') imageChunks.push(data);
+    if (type === 'IEND') { ended = true; assert.equal(end, png.length); }
+    offset = end;
+  }
+  assert.ok(ended && header && imageChunks.length, 'PNG must contain IHDR, IDAT and IEND');
+  const raw = inflateSync(Buffer.concat(imageChunks));
+  assert.equal(header.readUInt32BE(0), 128);
+  assert.equal(header.readUInt32BE(4), 128);
+  assert.deepEqual([...header.subarray(8)], [8, 2, 0, 0, 0], 'RGB, 8-bit, non-interlaced');
+  assert.equal(raw.length, 128 * (1 + 128 * 3));
+  for (let y = 0; y < 128; y++) {
+    const row = y * (1 + 128 * 3);
+    assert.equal(raw[row], 0, 'fixture must use unfiltered scanlines');
+    for (let x = 0; x < 128; x++) {
+      const expected = x >= 32 && x < 96 && y >= 32 && y < 96 ? [216, 34, 34] : [255, 255, 255];
+      assert.deepEqual([...raw.subarray(row + 1 + x * 3, row + 4 + x * 3)], expected);
+    }
+  }
+  return png;
+}
+
+test('both provider probes send the same decodable RGB PNG with valid chunk CRCs', async () => {
+  const capturedImages = [];
+  for (const provider of ['openai', 'gemini']) {
+    let body;
+    const result = await probeProvider({
+      provider, apiKey: 'mock-only-key',
+      fetchImpl: async (_url, options) => {
+        body = JSON.parse(options.body);
+        return provider === 'openai' ? openAiSuccess() : geminiSuccess();
+      },
+    });
+    assert.equal(result.available, true);
+    assert.ok(body);
+    if (provider === 'openai') {
+      const imageUrl = body.input[0].content[1].image_url;
+      assert.match(imageUrl, /^data:image\/png;base64,/);
+      capturedImages.push(decodeProbePng(imageUrl.split(',')[1]));
+    } else {
+      const {mimeType, data} = body.contents[0].parts[1].inlineData;
+      assert.equal(mimeType, 'image/png');
+      capturedImages.push(decodeProbePng(data));
+    }
+  }
+  assert.deepEqual(capturedImages[0], capturedImages[1]);
+});
+
+test('a 200 probe response without a positive JSON acknowledgement is not healthy', async () => {
+  for (const outputText of ['not json', '{"ok":false}', '{"unexpected":true}']) {
+    const result = await probeProvider({
+      provider: 'openai', apiKey: 'mock-only-key',
+      fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({output_text: outputText}) }),
+    });
+    assert.equal(result.available, false);
+    assert.equal(result.category, 'invalid_model_output');
+    assert.equal(result.status, 200);
+  }
 });

@@ -4,8 +4,9 @@ const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const OPENAI_ENDPOINT = 'https://api.openai.com/v1/responses';
 
-// A tiny valid PNG used only for the inference health probe. It is never stored or logged.
-const PROBE_IMAGE_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=';
+// A deterministic 128×128 RGB PNG (red square on white), used only for the inference health probe.
+// The regression test decodes the actual image sent to each provider and checks every chunk CRC.
+const PROBE_IMAGE_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAIAAABMXPacAAAA5ElEQVR42u3RAQ0AQAgDMbTgXxBu/lUQAullCtZ4Gi1cAACAAAAQAAACAEAAAAgAAAEAIAAABACAAAAQAAACAEAAAAgAAAEAoAUAlbl6AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAUAAQAgAAAEAIAAABAAAAIAQAAACAAAAAIAQAAACAAAAQAgAAAEAIAAAFB7H2DrOXDdxw90AAAAAElFTkSuQmCC';
 
 function getAbortSignal(timeoutMs) {
   return typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
@@ -353,7 +354,7 @@ export async function probeProvider({
     provider,
     apiKey,
     model: resolvedModel,
-    prompt: 'This is a service health probe. Inspect the attached 1x1 pixel image and return exactly the JSON object {"ok":true}.',
+    prompt: 'This is a service health probe. Inspect the attached image. If it shows a red square on a white background, return exactly the JSON object {"ok":true}; otherwise return {"ok":false}.',
     mimeType: 'image/png',
     imageBase64: PROBE_IMAGE_BASE64,
     timeoutMs,
@@ -361,12 +362,20 @@ export async function probeProvider({
     fetchImpl,
   });
   const durationMs = Math.max(0, Date.now() - startedAt);
+  let acknowledged = false;
+  if (result.ok) {
+    try {
+      acknowledged = JSON.parse(result.outputText)?.ok === true;
+    } catch {
+      // A nonempty but invalid response does not establish inference readiness.
+    }
+  }
   return {
     provider,
     model: resolvedModel,
     configured: true,
-    available: result.ok,
-    category: result.ok ? null : result.category,
+    available: result.ok && acknowledged,
+    category: result.ok ? (acknowledged ? null : 'invalid_model_output') : result.category,
     providerRequestId: result.providerRequestId ?? null,
     providerCode: result.ok ? null : result.providerCode,
     providerParam: result.ok ? null : result.providerParam,
