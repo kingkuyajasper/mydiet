@@ -1,0 +1,52 @@
+name: iPhone Native Demo Build (unsigned)
+on:
+  workflow_dispatch:
+  push:
+    branches: [seth/ios-native-ci]
+permissions:
+  contents: read
+concurrency:
+  group: mydiet-native-ios-ci
+  cancel-in-progress: true
+jobs:
+  build:
+    if: github.ref == 'refs/heads/seth/ios-native-ci'
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check native toolchain
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+      - name: Run portable nutrition tests
+        run: swift test --package-path ios
+      - name: Build native simulator target
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/MyDietNative.xcodeproj -scheme myDiet -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/mydiet-sim CODE_SIGNING_ALLOWED=NO build | tee /tmp/mydiet-sim-build.log
+      - name: Build unsigned physical-device target
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/MyDietNative.xcodeproj -scheme myDiet -configuration Release -destination 'generic/platform=iOS' -derivedDataPath /tmp/mydiet-device CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build | tee /tmp/mydiet-device-build.log
+      - name: Package unsigned IPA for personal signing
+        run: |
+          set -euo pipefail
+          app=/tmp/mydiet-device/Build/Products/Release-iphoneos/myDiet.app
+          test -d "$app"
+          test -f "$app/myDiet"
+          test "$(find "$app" -name 'food-catalog-*.json' | wc -l | tr -d ' ')" = 23
+          lipo -archs "$app/myDiet"
+          mkdir -p /tmp/mydiet-ipa/Payload
+          ditto "$app" /tmp/mydiet-ipa/Payload/myDiet.app
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          (cd /tmp/mydiet-ipa && ditto -c -k --keepParent --norsrc Payload "$GITHUB_WORKSPACE/artifacts/myDiet-AppleIntelligence-UNSIGNED.ipa")
+          unzip -tq "$GITHUB_WORKSPACE/artifacts/myDiet-AppleIntelligence-UNSIGNED.ipa"
+          unzip -Z1 "$GITHUB_WORKSPACE/artifacts/myDiet-AppleIntelligence-UNSIGNED.ipa" | grep -Fxq "Payload/myDiet.app/myDiet"
+          shasum -a 256 "$GITHUB_WORKSPACE/artifacts/myDiet-AppleIntelligence-UNSIGNED.ipa" > "$GITHUB_WORKSPACE/artifacts/SHA256.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: myDiet-native-unsigned
+          path: artifacts/
+          retention-days: 1
+          if-no-files-found: error

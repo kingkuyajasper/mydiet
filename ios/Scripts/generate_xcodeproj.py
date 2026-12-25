@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Generate a dependency-free Xcode project from checked-in native Swift source and local catalog."""
+from pathlib import Path
+import hashlib
+root=Path(__file__).resolve().parents[1]
+project=root/'MyDietNative.xcodeproj';project.mkdir(exist_ok=True)
+def uid(name): return hashlib.sha1(name.encode()).hexdigest()[:24].upper()
+def qt(s): return '"'+str(s).replace('\\','\\\\').replace('"','\\"')+'"'
+objects={}
+def add(name,isa,fields):
+    k=uid(name);objects[k]=f'{{isa = {isa}; '+fields+'};';return k
+def refs(seq): return '('+''.join(x+',' for x in seq)+')'
+source_refs=[];build_source=[];resource_refs=[];build_res=[]
+for p in sorted((root/'MyDietNative').glob('*.swift')):
+    f=add('file/'+p.name,'PBXFileReference',f'lastKnownFileType = sourcecode.swift; path = {qt(p.name)}; sourceTree = "<group>";')
+    source_refs.append(f);build_source.append(add('source/'+p.name,'PBXBuildFile',f'fileRef = {f};'))
+for p in sorted((root/'MyDietNative'/'Resources').glob('food-catalog-*.json')):
+    f=add('file/'+p.name,'PBXFileReference',f'lastKnownFileType = text.json; path = {qt(p.name)}; sourceTree = "<group>";')
+    resource_refs.append(f);build_res.append(add('resource/'+p.name,'PBXBuildFile',f'fileRef = {f};'))
+resources=add('resources group','PBXGroup',f'children = {refs(resource_refs)}; path = Resources; sourceTree = "<group>";')
+assets=add('asset','PBXFileReference','lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>";')
+build_res.append(add('assets build','PBXBuildFile',f'fileRef = {assets};'))
+appfile=add('product file','PBXFileReference','explicitFileType = wrapper.application; includeInIndex = 0; path = myDiet.app; sourceTree = BUILT_PRODUCTS_DIR;')
+products=add('products','PBXGroup',f'children = {refs([appfile])}; name = Products; sourceTree = "<group>";')
+appgroup=add('app group','PBXGroup',f'children = {refs(source_refs+[resources,assets])}; path = MyDietNative; sourceTree = "<group>";')
+main=add('main group','PBXGroup',f'children = {refs([appgroup,products])}; sourceTree = "<group>";')
+sources=add('sources phase','PBXSourcesBuildPhase',f'buildActionMask = 2147483647; files = {refs(build_source)}; runOnlyForDeploymentPostprocessing = 0;')
+res=add('resources phase','PBXResourcesBuildPhase',f'buildActionMask = 2147483647; files = {refs(build_res)}; runOnlyForDeploymentPostprocessing = 0;')
+frameworks=add('frameworks phase','PBXFrameworksBuildPhase','buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;')
+def config(label,name,settings):
+    return add(label+name,'XCBuildConfiguration','buildSettings = {'+''.join(f'{k} = {qt(v)}; ' for k,v in settings.items())+f'}}; name = {name};')
+base={'CLANG_ENABLE_MODULES':'YES','IPHONEOS_DEPLOYMENT_TARGET':'27.0','SDKROOT':'iphoneos','SWIFT_VERSION':'5.0','TARGETED_DEVICE_FAMILY':'1'}
+proj_cfg=[config('project ',n,base|({'DEBUG_INFORMATION_FORMAT':'dwarf','SWIFT_OPTIMIZATION_LEVEL':'-Onone'} if n=='Debug' else {'SWIFT_COMPILATION_MODE':'wholemodule'})) for n in ['Debug','Release']]
+appbase={'ASSETCATALOG_COMPILER_APPICON_NAME':'AppIcon','CODE_SIGN_STYLE':'Automatic','CURRENT_PROJECT_VERSION':'1','GENERATE_INFOPLIST_FILE':'YES','INFOPLIST_KEY_CFBundleDisplayName':'myDiet','INFOPLIST_KEY_NSCameraUsageDescription':'myDiet uses the camera to recognize your meal on this iPhone.','INFOPLIST_KEY_NSPhotoLibraryUsageDescription':'Choose a meal photo for on-device recognition.','INFOPLIST_KEY_UIApplicationSceneManifest_Generation':'YES','INFOPLIST_KEY_UILaunchScreen_Generation':'YES','INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone':'UIInterfaceOrientationPortrait','IPHONEOS_DEPLOYMENT_TARGET':'27.0','MARKETING_VERSION':'0.1.0','PRODUCT_BUNDLE_IDENTIFIER':'com.kingkuyajasper.mydiet.appleintelligence.demo','PRODUCT_NAME':'myDiet','SWIFT_VERSION':'5.0','TARGETED_DEVICE_FAMILY':'1','SUPPORTS_MACCATALYST':'NO'}
+app_cfg=[config('target ',n,appbase|({'SWIFT_ACTIVE_COMPILATION_CONDITIONS':'DEBUG','SWIFT_OPTIMIZATION_LEVEL':'-Onone'} if n=='Debug' else {})) for n in ['Debug','Release']]
+proj_list=add('project configs','XCConfigurationList',f'buildConfigurations = {refs(proj_cfg)}; defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;')
+app_list=add('target configs','XCConfigurationList',f'buildConfigurations = {refs(app_cfg)}; defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;')
+target=add('target','PBXNativeTarget',f'buildConfigurationList = {app_list}; buildPhases = {refs([sources,frameworks,res])}; buildRules = (); dependencies = (); name = myDiet; productName = myDiet; productReference = {appfile}; productType = "com.apple.product-type.application";')
+proj=add('project','PBXProject',f'attributes = {{BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 2700;}}; buildConfigurationList = {proj_list}; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en,Base,); mainGroup = {main}; productRefGroup = {products}; projectDirPath = ""; projectRoot = ""; targets = {refs([target])};')
+(project/'project.pbxproj').write_text('// !$*UTF8*$!\n{\narchiveVersion = 1;\nclasses = {};\nobjectVersion = 56;\nobjects = {\n'+''.join(f'\t{k} = {v}\n' for k,v in objects.items())+'};\nrootObject = '+proj+';\n}\n')
+schemes=project/'xcshareddata'/'xcschemes';schemes.mkdir(parents=True,exist_ok=True)
+ref=f'<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="{target}" BuildableName="myDiet.app" BlueprintName="myDiet" ReferencedContainer="container:MyDietNative.xcodeproj"/>'
+(schemes/'myDiet.xcscheme').write_text(f'''<?xml version="1.0" encoding="UTF-8"?>
+<Scheme LastUpgradeVersion="2700" version="1.7">
+<BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES"><BuildActionEntries><BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES">{ref}</BuildActionEntry></BuildActionEntries></BuildAction>
+<TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="YES"><Testables/></TestAction>
+<LaunchAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" launchStyle="0" useCustomWorkingDirectory="NO" ignoresPersistentStateOnLaunch="NO" debugDocumentVersioning="YES"><BuildableProductRunnable runnableDebuggingMode="0">{ref}</BuildableProductRunnable></LaunchAction>
+<ProfileAction buildConfiguration="Release" shouldUseLaunchSchemeArgsEnv="YES" useCustomWorkingDirectory="NO" debugDocumentVersioning="YES"><BuildableProductRunnable runnableDebuggingMode="0">{ref}</BuildableProductRunnable></ProfileAction>
+<AnalyzeAction buildConfiguration="Debug"/><ArchiveAction buildConfiguration="Release" revealArchiveInOrganizer="YES"/>
+</Scheme>\n''')
+print('Generated project and shared scheme:',len(source_refs),'Swift files;',len(resource_refs),'catalog chunks.')
