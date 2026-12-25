@@ -1,0 +1,7 @@
+{
+  "git": {
+    "deploymentEnabled": {
+      "seth/ios-native-ci": false
+    }
+  }
+}
