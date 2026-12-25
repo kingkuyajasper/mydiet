@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-26, xcode-27]
+        runner: [macos-26-intel, xcode-27]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     steps:
@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-26, xcode-27]
+        runner: [macos-26-intel, xcode-27]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
@@ -39,30 +39,10 @@ jobs:
           xcodebuild -showsdks
           python3 ios/Scripts/generate_xcodeproj.py
           git diff --exit-code -- ios/MyDietNative.xcodeproj
-      - name: Test nutrition, catalog and persistence
-        run: swift test --package-path ios
-      - name: Build unsigned physical-device target
-        run: |
-          set -o pipefail
-          xcodebuild -project ios/MyDietNative.xcodeproj -scheme myDiet -configuration Release -destination 'generic/platform=iOS' -derivedDataPath /tmp/mydiet-device CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build | tee /tmp/mydiet-device-build.log
-      - name: Package unsigned IPA for personal signing
-        run: |
-          set -euo pipefail
-          app=/tmp/mydiet-device/Build/Products/Release-iphoneos/myDiet.app
-          test -d "$app"
-          test -f "$app/myDiet"
-          test "$(find "$app" -name 'food-catalog-*.json' | wc -l | tr -d ' ')" = 23
-          lipo "$app/myDiet" -verify_arch arm64
-          for key in NSCameraUsageDescription NSMicrophoneUsageDescription NSPhotoLibraryUsageDescription; do
-            test -n "$(plutil -extract "$key" raw "$app/Info.plist")"
-          done
-          mkdir -p /tmp/mydiet-ipa/Payload
-          ditto "$app" /tmp/mydiet-ipa/Payload/myDiet.app
-          mkdir -p "$GITHUB_WORKSPACE/artifacts"
-          (cd /tmp/mydiet-ipa && ditto -c -k --keepParent --norsrc Payload "$GITHUB_WORKSPACE/artifacts/myDiet-AppleIntelligence-UNSIGNED.ipa")
-          unzip -tq "$GITHUB_WORKSPACE/artifacts/myDiet-AppleIntelligence-UNSIGNED.ipa"
-          unzip -Z1 "$GITHUB_WORKSPACE/artifacts/myDiet-AppleIntelligence-UNSIGNED.ipa" | grep -Fxq "Payload/myDiet.app/myDiet"
-          (cd artifacts && shasum -a 256 myDiet-AppleIntelligence-UNSIGNED.ipa > SHA256.txt)
+      - name: Run release tests and build verified unsigned iPhone package
+        env:
+          MYDIET_OUTPUT_DIR: ${{ github.workspace }}/artifacts
+        run: ios/Scripts/build_unsigned.sh
       - uses: actions/upload-artifact@v4
         with:
           name: myDiet-native-unsigned-${{ matrix.runner }}

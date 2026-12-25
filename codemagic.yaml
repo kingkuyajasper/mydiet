@@ -6,30 +6,11 @@ workflows:
     environment:
       xcode: 27.2
     scripts:
-      - name: Verify Xcode and run nutrition tests
+      - name: Run release tests and build unsigned iPhone app
         script: |
           set -euo pipefail
-          xcodebuild -version
-          xcodebuild -showsdks
-          swift test --package-path ios
-      - name: Compile native iPhone app
-        script: |
-          set -euo pipefail
-          xcodebuild -project ios/MyDietNative.xcodeproj -scheme myDiet -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$CM_BUILD_DIR/build/native" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build | tee "$CM_BUILD_DIR/native-build.log"
-      - name: Package and verify unsigned IPA
-        script: |
-          set -euo pipefail
-          app="$CM_BUILD_DIR/build/native/Build/Products/Release-iphoneos/myDiet.app"
-          out="$CM_BUILD_DIR/artifacts"
-          test -f "$app/myDiet"
-          test "$(find "$app" -name 'food-catalog-*.json' | wc -l | tr -d ' ')" = 23
-          lipo -archs "$app/myDiet" | grep -w arm64
-          mkdir -p "$out" "$CM_BUILD_DIR/ipa/Payload"
-          ditto "$app" "$CM_BUILD_DIR/ipa/Payload/myDiet.app"
-          (cd "$CM_BUILD_DIR/ipa" && ditto -c -k --keepParent --norsrc Payload "$out/myDiet-AppleIntelligence-UNSIGNED.ipa")
-          unzip -tq "$out/myDiet-AppleIntelligence-UNSIGNED.ipa"
-          unzip -Z1 "$out/myDiet-AppleIntelligence-UNSIGNED.ipa" | grep -Fxq "Payload/myDiet.app/myDiet"
-          (cd "$out" && shasum -a 256 myDiet-AppleIntelligence-UNSIGNED.ipa > SHA256.txt)
+          export MYDIET_OUTPUT_DIR="$CM_BUILD_DIR/artifacts"
+          ios/Scripts/build_unsigned.sh | tee "$CM_BUILD_DIR/native-build.log"
     artifacts:
       - artifacts/*.ipa
       - artifacts/SHA256.txt

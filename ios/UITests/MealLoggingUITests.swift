@@ -15,6 +15,8 @@ final class MealLoggingUITests: XCTestCase {
             control.tap()
         }
 
+        XCTAssertTrue(app.buttons["recordVideo"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["libraryMedia"].exists)
         let manual = app.buttons["manualEntry"]
         XCTAssertTrue(manual.waitForExistence(timeout: 12))
         XCTAssertTrue(manual.wait(for: \.isEnabled, toEqual: true, timeout: 12))

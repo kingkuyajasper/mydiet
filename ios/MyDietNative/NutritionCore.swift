@@ -131,10 +131,21 @@ enum NutritionEngine {
 struct OfflineCatalog {
     let records: [FoodReference]
     private let index: [[String]]
+    private let candidates: [String: [Int]]
 
     init(records: [FoodReference] = []) {
         self.records = records
-        index = records.map { Self.tokens($0.name) }
+        var lookup: [String: [Int]] = [:]
+        index = records.enumerated().map { offset, record in
+            // Exclude the USDA distribution-program footnote from search ranking.
+            let label = record.name.components(separatedBy: " (Includes foods for USDA").first ?? record.name
+            let words = Self.tokens(label)
+            for prefix in Set(words.map({ String($0.prefix(4)) })) {
+                lookup[prefix, default: []].append(offset)
+            }
+            return words
+        }
+        candidates = lookup
     }
     static func bundled(in bundle: Bundle = .main) throws -> Self {
         // Foundation returns NSURL on Linux and URL on Apple platforms. Normalize
@@ -169,22 +180,51 @@ struct OfflineCatalog {
         guard limit > 0 else { return [] }
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if let id = Int(text) { return records.filter { $0.id == id } }
-        let terms = Self.tokens(text)
-        guard let first = terms.first else { return [] }
-        // Weight exact matches above prefixes. Reward the main ingredient over preparation terms.
+        let terms = Array(Self.tokens(text).prefix(12))
+        guard !terms.isEmpty else { return [] }
+        var offsets = Set<Int>()
+        let preparations: Set<String> = [
+            "raw", "cooked", "skinless", "grill", "grilled", "baked", "fried", "roasted", "steamed", "boiled",
+            "fresh",
+        ]
+        let ingredients = terms.filter { !preparations.contains($0) }
+        for term in ingredients.isEmpty ? terms : ingredients {
+            let prefix = String(term.prefix(4))
+            if prefix.count < 4 {
+                for (key, values) in candidates where key.hasPrefix(prefix) { offsets.formUnion(values) }
+            } else {
+                offsets.formUnion(candidates[prefix] ?? [])
+            }
+            if term.hasSuffix("s"), term.count <= 4 {
+                offsets.formUnion(candidates[String(term.dropLast())] ?? [])
+            }
+        }
         var hits: [(offset: Int, score: Int)] = []
-        for (offset, words) in index.enumerated() {
+        let processed = ["oil", "juice", "dried", "noodles", "sauce", "soup", "mix", "powder", "flour", "candy"]
+            .filter { !terms.contains($0) }
+        for offset in offsets {
             if Task.isCancelled { return [] }
+            let words = index[offset]
             var score = 0
+            var foundIngredient = ingredients.isEmpty
             for term in terms {
-                if words.contains(term) {
-                    score += 10
-                } else if words.contains(where: { $0.hasPrefix(term) || term == $0 + "s" }) {
-                    score += 7
+                let exact = words.firstIndex(where: { $0 == term || $0 == term + "s" || term == $0 + "s" })
+                let position = exact ?? words.firstIndex(where: { $0.hasPrefix(term) })
+                if let i = position {
+                    if ingredients.contains(term) { foundIngredient = true }
+                    if i == 0 && term == terms.first { score += 5 }
+                    // "Oil, olive" outranks a blended oil that only mentions olive late in its name.
+                    score += (exact == nil ? 15 : 20) + max(0, 5 - i)
+                } else if term == "skinless", words.contains("meat"), words.contains("only") {
+                    score += 16
+                } else if term.hasPrefix("grill"), words.contains("cooked"), words.contains("heat") {
+                    score += 12
                 }
             }
-            guard score > 0 else { continue }
-            if words.first?.hasPrefix(first) == true { score += 5 }
+            guard foundIngredient, score > 0 else { continue }
+            if words.contains(where: { processed.contains($0) }) { score -= 12 }
+            if words.contains("raw") && !terms.contains("cooked") { score += 2 }
+            if words.contains("fresh") { score += 1 }
             hits.append((offset, score))
         }
         hits.sort { a, b in

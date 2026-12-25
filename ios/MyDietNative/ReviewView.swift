@@ -222,7 +222,7 @@ struct ReferencePicker: View {
             .task(id: search) {
                 let query = search
                 guard !query.isEmpty else { return }
-                try? await Task.sleep(for: .milliseconds(140))
+                try? await Task.sleep(for: .milliseconds(60))
                 guard !Task.isCancelled else { return }
                 let job = Task.detached(priority: .userInitiated) { [catalog] in catalog.search(query) }
                 let result = await withTaskCancellationHandler {

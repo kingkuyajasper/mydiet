@@ -12,8 +12,13 @@ let package = Package(
                 "Assets.xcassets", "Resources", "ActivityView.swift", "LocalIntelligence.swift", "MealStore.swift",
                 "MyDietApp.swift", "ReviewView.swift", "ScanView.swift", "MealMedia.swift",
             ],
-            sources: ["NutritionCore.swift", "MealHistory.swift", "VideoSampling.swift", "VisionEvidence.swift"]
+            sources: [
+                "NutritionCore.swift", "MealHistory.swift", "VideoSampling.swift", "VisionEvidence.swift",
+                "MealVideo.swift",
+            ]
         ),
-        .testTarget(name: "MyDietNutritionCoreTests", dependencies: ["MyDietNutritionCore"], path: "Tests"),
+        .testTarget(
+            name: "MyDietNutritionCoreTests", dependencies: ["MyDietNutritionCore"], path: "Tests",
+            resources: [.copy("Fixtures")]),
     ]
 )
