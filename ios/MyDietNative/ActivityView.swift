@@ -36,7 +36,7 @@ struct ActivityView: View {
                         ContentUnavailableView {
                             Label("No meals this day", systemImage: "fork.knife")
                         } description: {
-                            Text("Scan a photo or choose foods from the offline catalog.")
+                            Text("Scan a photo or short video, or choose foods from the offline catalog.")
                         } actions: {
                             Button("Log a meal", action: startMeal).buttonStyle(.glass)
                         }
@@ -249,7 +249,7 @@ struct SettingsView: View {
             Section("Privacy") {
                 LabeledContent("Saved meals", value: store.meals.count.formatted())
                 Text(
-                    "myDiet analyzes photos on this iPhone and saves only your confirmed meal details. To remove a meal, open it in Activity and tap Delete meal."
+                    "myDiet analyzes photos and video frames on this iPhone and saves only your confirmed meal details. To remove a meal, open it in Activity and tap Delete meal."
                 )
                 .font(.footnote).foregroundStyle(.secondary)
                 Button("Open iPhone app settings") {

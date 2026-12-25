@@ -33,3 +33,10 @@ assert 'LanguageModelSession(model: SystemLanguageModel.default)' in sources and
 assert not re.search(r'URLSession\b|api\.openai|generativelanguage\.googleapis|https?://|PrivateCloudComputeLanguageModel\s*\(',sources)
 assert '.glassEffect(' in sources and '.glassProminent' in sources and 'GlassEffectContainer' in sources
 print('PASS: explicit local model and no networking client; native Liquid Glass controls present.')
+
+assert all(f"Attachment(video.{name})" in sources for name in ["first", "middle", "last"])
+assert "videoMaximumDuration = VideoSampling.maximumSeconds" in sources
+assert "AVAssetImageGenerator" in sources and "session.prewarm()" in sources
+assert all("INFOPLIST_KEY_"+key in (root/"MyDietNative.xcodeproj/project.pbxproj").read_text()
+           for key in ["NSCameraUsageDescription", "NSMicrophoneUsageDescription", "NSPhotoLibraryUsageDescription"])
+print("PASS: camera and audio usage strings, video sampling, three frame attachments and model prewarming.")

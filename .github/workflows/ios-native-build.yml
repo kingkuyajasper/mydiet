@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths: ['ios/**', '.github/workflows/ios-native-build.yml']
   push:
-    branches: [main]
+    branches: [main, codex/iphone-meal-logging]
     paths: ['ios/**', '.github/workflows/ios-native-build.yml']
 permissions:
   contents: read
@@ -13,6 +13,13 @@ concurrency:
   group: mydiet-native-ios-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  simulator:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test on an iPhone simulator
+        run: ios/Scripts/test_simulator.sh
   build:
     runs-on: xcode-27
     timeout-minutes: 30
@@ -26,8 +33,6 @@ jobs:
           git diff --exit-code -- ios/MyDietNative.xcodeproj
       - name: Test nutrition, catalog and persistence
         run: swift test --package-path ios
-      - name: Build and test on an iPhone simulator
-        run: ios/Scripts/test_simulator.sh
       - name: Build unsigned physical-device target
         run: |
           set -o pipefail
@@ -39,7 +44,10 @@ jobs:
           test -d "$app"
           test -f "$app/myDiet"
           test "$(find "$app" -name 'food-catalog-*.json' | wc -l | tr -d ' ')" = 23
-          lipo -archs "$app/myDiet"
+          lipo -verify_arch arm64 "$app/myDiet"
+          for key in NSCameraUsageDescription NSMicrophoneUsageDescription NSPhotoLibraryUsageDescription; do
+            test -n "$(plutil -extract "$key" raw "$app/Info.plist")"
+          done
           mkdir -p /tmp/mydiet-ipa/Payload
           ditto "$app" /tmp/mydiet-ipa/Payload/myDiet.app
           mkdir -p "$GITHUB_WORKSPACE/artifacts"

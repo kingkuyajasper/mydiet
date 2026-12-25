@@ -8,12 +8,12 @@ struct ReviewView: View {
     @State private var error: String?
     @State private var saving = false
     @State private var discard = false
-    let photo: UIImage?
+    let media: MealMedia?
     let onSaved: (Date) -> Void
 
-    init(draft: MealDraft, photo: UIImage? = nil, onSaved: @escaping (Date) -> Void) {
+    init(draft: MealDraft, media: MealMedia? = nil, onSaved: @escaping (Date) -> Void) {
         _meal = State(initialValue: draft)
-        self.photo = photo
+        self.media = media
         self.onSaved = onSaved
     }
 
@@ -21,12 +21,9 @@ struct ReviewView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    if let photo {
-                        Image(uiImage: photo).resizable().scaledToFit().frame(maxWidth: .infinity).frame(
-                            maxHeight: 240
-                        )
-                        .background(Color.spartanSurface).clipShape(RoundedRectangle(cornerRadius: 26))
-                        .accessibilityLabel("Meal photo")
+                    if let media {
+                        MediaPreview(media: media).frame(height: 224)
+                            .background(Color.spartanSurface).clipShape(RoundedRectangle(cornerRadius: 26))
                     }
                     VStack {
                         TextField("Meal name (optional)", text: $meal.name, axis: .vertical)
@@ -56,7 +53,7 @@ struct ReviewView: View {
                         Label("Add food", systemImage: "plus").frame(maxWidth: .infinity, minHeight: 36)
                     }.buttonStyle(.glass)
                     Text(
-                        "Check every USDA match and portion. A photo can’t measure weight or reveal hidden ingredients."
+                        "Check every USDA match and portion. An image can’t measure weight or reveal hidden ingredients."
                     )
                     .font(.footnote).foregroundStyle(.secondary)
                 }.padding(20)

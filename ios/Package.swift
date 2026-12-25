@@ -10,9 +10,9 @@ let package = Package(
             name: "MyDietNutritionCore", path: "MyDietNative",
             exclude: [
                 "Assets.xcassets", "Resources", "ActivityView.swift", "LocalIntelligence.swift", "MealStore.swift",
-                "MyDietApp.swift", "ReviewView.swift", "ScanView.swift",
+                "MyDietApp.swift", "ReviewView.swift", "ScanView.swift", "MealMedia.swift",
             ],
-            sources: ["NutritionCore.swift", "MealHistory.swift"]
+            sources: ["NutritionCore.swift", "MealHistory.swift", "VideoSampling.swift"]
         ),
         .testTarget(name: "MyDietNutritionCoreTests", dependencies: ["MyDietNutritionCore"], path: "Tests"),
     ]
